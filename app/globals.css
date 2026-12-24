@@ -104,5 +104,4 @@ button { cursor: pointer; }
   .now { padding: 8px 10px; }
   .now-state, .now-price b { font-size: 22px; }
   .now-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .now-reason { display: none; }
 }

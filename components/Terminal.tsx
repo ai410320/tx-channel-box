@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { CandleChart } from "@/components/CandleChart";
 import { analyze, overallState } from "@/lib/analysis";
 import { DEFAULT_PARAMS, PARAM_HELP } from "@/lib/defaults";
-import { formatTaipei, isTradingHours, taipeiParts } from "@/lib/time";
+import { formatTaipei, isSessionOpen, isTradingHours, taipeiParts } from "@/lib/time";
 import type { AnalysisParams, AnalysisResult, EdgeMode, MarketPayload, SessionKind, Timeframe } from "@/lib/types";
 
 const TIMEFRAMES: Timeframe[] = ["5m", "60m", "1d"];
@@ -136,7 +136,7 @@ export function Terminal() {
             <b>{lastBar ? lastBar.close.toFixed(0) : "—"}</b>
             <span>{lastBar ? `資料 ${formatTaipei(lastBar.time)}` : "尚無價格"}</span>
             <span>台北 {clock || "—"}</span>
-            {stale ? <strong className="stale">資料可能延遲</strong> : <em>{isTradingHours() ? "交易中，自動更新" : "非交易時段"}</em>}
+            {stale ? <strong className="stale">資料可能延遲</strong> : <em>{sessionStatus(session)}</em>}
           </div>
         </div>
         <div className="now-tfs">
@@ -281,14 +281,14 @@ function fmtLevel(price: number | null | undefined, name?: string): string {
   return `${price.toFixed(0)}${name ? ` ${name}` : ""}`;
 }
 
+function sessionStatus(session: SessionKind): string {
+  if (isSessionOpen(session)) return "交易中，自動更新";
+  if (isTradingHours()) return "此時段已收盤";
+  return "非交易時段";
+}
+
 function dataStale(payload: MarketPayload, tf: Timeframe, session: SessionKind): boolean {
-  const p = taipeiParts();
-  const hm = p.hour * 100 + p.minute;
-  const weekdayOpen = p.weekday >= 1 && p.weekday <= 5;
-  const dayOpen = weekdayOpen && hm >= 845 && hm <= 1345;
-  const nightOpen = (p.weekday >= 1 && p.weekday <= 5 && hm >= 1500) || (p.weekday >= 2 && p.weekday <= 6 && hm < 500);
-  if (session === "day" && !dayOpen) return false;
-  if (session === "night" && !nightOpen) return false;
+  if (!isSessionOpen(session)) return false;
   const updatedAge = Date.now() - Date.parse(payload.updatedAt);
   if (!Number.isFinite(updatedAge) || updatedAge > 90_000) return true;
   if (tf === "1d") return false;

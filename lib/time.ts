@@ -62,17 +62,18 @@ export function sessionOfMinute(hhmmss: string): "day" | "night" | null {
   return null;
 }
 
-export function isTradingHours(date = new Date()): boolean {
+export function isSessionOpen(session: "day" | "night", date = new Date()): boolean {
   const p = taipeiParts(date);
   const hm = p.hour * 100 + p.minute;
-  const day = hm >= 845 && hm <= 1345;
-  const night = hm >= 1500 || hm < 500;
-  if (!day && !night) return false;
-  // Night session does not open on Saturday morning after Friday night already ended,
-  // and Sunday has no session until Monday is handled by the exchange calendar via data.
-  if (p.weekday === 0 && hm >= 500) return false;
-  if (p.weekday === 6 && hm >= 500) return false;
-  return true;
+  if (session === "day") return p.weekday >= 1 && p.weekday <= 5 && hm >= 845 && hm <= 1345;
+  // Friday night runs into Saturday 05:00. Sunday has no night session.
+  if (hm >= 1500) return p.weekday >= 1 && p.weekday <= 5;
+  if (hm < 500) return p.weekday >= 2 && p.weekday <= 6;
+  return false;
+}
+
+export function isTradingHours(date = new Date()): boolean {
+  return isSessionOpen("day", date) || isSessionOpen("night", date);
 }
 
 export function monthCode(yyyymm: string): string {

@@ -519,11 +519,11 @@ export async function loadMarket(session: SessionKind, timeframe: Timeframe): Pr
     const nightDate = live.night[0]?.tradeDate;
     if (dayDate && live.day.length && !haveDates.has(`${dayDate}|day`)) {
       minutes = minutes.concat(live.day);
-      liveUsed = true;
+      if (session === "day") liveUsed = true;
     }
     if (nightDate && live.night.length && !haveDates.has(`${nightDate}|night`)) {
       minutes = minutes.concat(live.night);
-      liveUsed = true;
+      if (session === "night") liveUsed = true;
     }
     // Refresh the latest session even when a partial file is absent: replace same trade date if live is newer and file missing.
   }
