@@ -7,7 +7,7 @@ import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import { Unzip, UnzipInflate } from "fflate";
 import { aggregate } from "../bars";
-import { addDays, monthCode, taipeiParts, taipeiUnix } from "../time";
+import { addDays, monthCode, nightBarCalendarDate, nightEveningDate, nightTradeDate, taipeiParts, taipeiUnix } from "../time";
 import type {
   Bar,
   GapInfo,
@@ -662,11 +662,6 @@ async function misMinutes(symbol: string, session: SessionKind, tradeDate: strin
   return out;
 }
 
-function nightCalendar(endDate: string, startClockHHMM: string): string {
-  const hm = Number(startClockHHMM);
-  return hm >= 1500 ? addDays(endDate, -1) : endDate;
-}
-
 async function loadLive(tradeDateGuess: string, fallbackContract: string): Promise<NonNullable<CacheState["live"]> & { warnings: string[] }> {
   const c = cache();
   if (c.live && Date.now() - c.live.at < 12_000) return { ...c.live, warnings: [] };
@@ -689,9 +684,9 @@ async function loadLive(tradeDateGuess: string, fallbackContract: string): Promi
   const dayDate = dayQuote?.date
     ? `${dayQuote.date.slice(0, 4)}-${dayQuote.date.slice(4, 6)}-${dayQuote.date.slice(6, 8)}`
     : tradeDateGuess;
-  const nightEnd = nightQuote?.date
-    ? `${nightQuote.date.slice(0, 4)}-${nightQuote.date.slice(4, 6)}-${nightQuote.date.slice(6, 8)}`
-    : tradeDateGuess;
+  // MIS night CDate is the calendar evening, not the TAIFEX trade date. A night session belongs to the next open trade date.
+  const nightTrade = nightTradeDate();
+  const nightEvening = nightEveningDate();
   // Chart data is independent of the quote list. A quote failure must not drop today's bars.
   const day = daySymbol
     ? await misMinutes(daySymbol, "day", dayDate, contract).catch((err: unknown) => {
@@ -700,20 +695,22 @@ async function loadLive(tradeDateGuess: string, fallbackContract: string): Promi
       })
     : [];
   const nightRaw = nightSymbol
-    ? await misMinutes(nightSymbol, "night", nightEnd, contract).catch((err: unknown) => {
+    ? await misMinutes(nightSymbol, "night", nightTrade, contract).catch((err: unknown) => {
         warnings.push(`夜盤 1 分 K 暫時讀不到：${err instanceof Error ? err.message : "未知錯誤"}`);
         return [] as MinuteBar[];
       })
     : [];
-  const night = nightRaw.map((bar) => {
+  const night = nightRaw.flatMap((bar) => {
     const clock = new Intl.DateTimeFormat("en-GB", {
       timeZone: "Asia/Taipei",
       hour: "2-digit",
       minute: "2-digit",
       hourCycle: "h23",
     }).format(new Date(bar.time * 1000)).replace(":", "");
-    const cal = nightCalendar(nightEnd, clock);
-    return { ...bar, calendarDate: cal, time: taipeiUnix(cal, `${clock}00`), tradeDate: nightEnd };
+    const hm = Number(clock);
+    if (!(hm >= 1500 || hm < 500)) return [];
+    const cal = nightBarCalendarDate(nightEvening, clock);
+    return [{ ...bar, calendarDate: cal, time: taipeiUnix(cal, `${clock}00`), tradeDate: nightTrade, session: "night" as const }];
   });
   const snap = { at: Date.now(), day, night, contract, dayQuote, nightQuote };
   if (day.length || night.length) c.live = snap;
@@ -761,6 +758,24 @@ function dailyBarsFromRows(rows: DailyRow[], byDate: Record<string, string>, ses
     });
   }
   return out;
+}
+
+function nightReference(nightBars: Bar[], dayBars: Bar[]): NightSummary | null {
+  if (!nightBars.length) return null;
+  const latestDay = dayBars.reduce((latest, bar) => (bar.tradeDate > latest ? bar.tradeDate : latest), dayBars[0]?.tradeDate ?? "");
+  // The day chart reference is the night session that belongs to the latest day trade date.
+  // A later night session that is still trading must not replace that completed reference.
+  const matched = latestDay ? nightBars.filter((bar) => bar.tradeDate === latestDay) : [];
+  if (matched.length) {
+    const summary = summarizeNight(matched, dayBars);
+    const newer = nightBars.some((bar) => latestDay && bar.tradeDate > latestDay);
+    if (summary && newer) {
+      return { ...summary, note: `${summary.note} 今晚夜盤尚在進行，這裡仍用已結束的夜盤。` };
+    }
+    return summary;
+  }
+  const completed = latestDay ? nightBars.filter((bar) => bar.tradeDate <= latestDay) : nightBars;
+  return summarizeNight(completed.length ? completed : nightBars, dayBars);
 }
 
 function summarizeNight(nightBars: Bar[], dayBars: Bar[]): NightSummary | null {
@@ -958,9 +973,10 @@ async function buildDataset(): Promise<Dataset> {
     }
   }
 
+  const nightTrade = nightTradeDate();
   const keptWarnings = warnings.filter((warning) => {
     if (day5.some((bar) => bar.tradeDate === today) && (warning.startsWith("日盤") || warning.startsWith("盤中行情"))) return false;
-    if (night5.some((bar) => bar.tradeDate === today) && warning.startsWith("夜盤")) return false;
+    if (liveNight && night5.some((bar) => bar.tradeDate === nightTrade) && warning.startsWith("夜盤")) return false;
     return true;
   });
 
@@ -988,7 +1004,7 @@ function payloadFrom(dataset: Dataset, session: SessionKind, timeframe: Timefram
   else bars = timeframe === "5m" ? dataset.night5 : dataset.night60;
 
   const liveUsed = session === "day" ? dataset.liveDay.length > 0 : dataset.liveNight.length > 0;
-  const night = summarizeNight(dataset.nightDaily, dataset.dayDaily);
+  const night = nightReference(dataset.nightDaily, dataset.dayDaily);
   const gap = gapInfo(dataset.dayDaily, night);
   const contract = bars.at(-1)?.contract || dataset.liveContract;
 

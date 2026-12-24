@@ -76,6 +76,68 @@ export function isTradingHours(date = new Date()): boolean {
   return isSessionOpen("day", date) || isSessionOpen("night", date);
 }
 
+export function weekdayOf(ymd: string): number {
+  return taipeiParts(new Date(`${ymd}T12:00:00+08:00`)).weekday;
+}
+
+/** TAIFEX closed dates that are otherwise weekdays. Night sessions belong to the next open trade date. */
+const TAIFEX_HOLIDAYS = new Set([
+  "2026-01-01",
+  "2026-02-16",
+  "2026-02-17",
+  "2026-02-18",
+  "2026-02-19",
+  "2026-02-20",
+  "2026-02-27",
+  "2026-04-03",
+  "2026-04-06",
+  "2026-05-01",
+  "2026-06-19",
+  "2026-09-25",
+  "2026-09-28",
+  "2026-10-09",
+  "2026-10-26",
+  "2026-12-25",
+  "2027-01-01",
+]);
+
+export function isTradingDay(ymd: string): boolean {
+  const weekday = weekdayOf(ymd);
+  return weekday >= 1 && weekday <= 5 && !TAIFEX_HOLIDAYS.has(ymd);
+}
+
+/** Next TAIFEX trade date after ymd. Friday night, and the night before a holiday, belong to the following open day. */
+export function nextTradingDay(ymd: string): string {
+  let cursor = addDays(ymd, 1);
+  for (let i = 0; i < 14; i++) {
+    if (isTradingDay(cursor)) return cursor;
+    cursor = addDays(cursor, 1);
+  }
+  return cursor;
+}
+
+/**
+ * Calendar evening when the latest night session opened.
+ * Night sessions open 15:00–05:00 on weekday evenings, including Friday into Saturday.
+ */
+export function nightEveningDate(now = taipeiParts()): string {
+  if (now.hour >= 15 && isTradingDay(now.ymd)) return now.ymd;
+  let cursor = addDays(now.ymd, -1);
+  for (let i = 0; i < 4; i++) {
+    if (isTradingDay(cursor)) return cursor;
+    cursor = addDays(cursor, -1);
+  }
+  return cursor;
+}
+
+export function nightTradeDate(now = taipeiParts()): string {
+  return nextTradingDay(nightEveningDate(now));
+}
+
+export function nightBarCalendarDate(evening: string, clockHHMM: string): string {
+  return Number(clockHHMM) >= 1500 ? evening : addDays(evening, 1);
+}
+
 export function monthCode(yyyymm: string): string {
   // MIS symbols use A=Jan … L=Dec, for example TXFA7 = 2027/01.
   const codes = "ABCDEFGHIJKL";
