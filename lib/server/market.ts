@@ -1,4 +1,10 @@
-import { unzipSync } from "fflate";
+import { createReadStream, createWriteStream } from "fs";
+import { mkdir, readFile, unlink, writeFile } from "fs/promises";
+import { tmpdir } from "os";
+import { join } from "path";
+import { Readable } from "stream";
+import { pipeline } from "stream/promises";
+import { Unzip, UnzipInflate } from "fflate";
 import { aggregate } from "../bars";
 import { addDays, monthCode, taipeiParts, taipeiUnix } from "../time";
 import type {
@@ -29,12 +35,37 @@ interface DailyRow {
   volume: number;
 }
 
+interface DayBars {
+  month: string;
+  day5: Bar[];
+  day60: Bar[];
+  night5: Bar[];
+  night60: Bar[];
+}
+
+interface Dataset {
+  at: number;
+  byDate: Record<string, string>;
+  rolls: string[];
+  dayDaily: Bar[];
+  nightDaily: Bar[];
+  day5: Bar[];
+  day60: Bar[];
+  night5: Bar[];
+  night60: Bar[];
+  liveDay: MinuteBar[];
+  liveNight: MinuteBar[];
+  liveContract: string;
+  warnings: string[];
+}
+
 interface CacheState {
   daily?: { at: number; rows: DailyRow[] };
   tickDates?: { at: number; dates: string[] };
-  minutes: Map<string, MinuteBar[]>;
+  days: Map<string, DayBars>;
   live?: { at: number; day: MinuteBar[]; night: MinuteBar[]; contract: string; dayQuote: QuoteSnap | null; nightQuote: QuoteSnap | null };
-  inflight?: Promise<void>;
+  dataset?: Dataset;
+  inflight?: Promise<Dataset>;
 }
 
 interface QuoteSnap {
@@ -51,7 +82,7 @@ interface QuoteSnap {
 
 const g = globalThis as typeof globalThis & { __txCache?: CacheState };
 function cache(): CacheState {
-  if (!g.__txCache) g.__txCache = { minutes: new Map() };
+  if (!g.__txCache) g.__txCache = { days: new Map() };
   return g.__txCache;
 }
 
@@ -183,37 +214,43 @@ function sessionOfClock(hhmmss: string): SessionKind | null {
   return null;
 }
 
-function parseTickCsv(text: string, tradeDate: string, month: string): MinuteBar[] {
-  const lines = text.split(/\r?\n/);
-  type Acc = { o: number; h: number; l: number; c: number; v: number; cal: string; sess: SessionKind; hhmm: string };
-  const buckets = new Map<string, Acc>();
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i];
-    if (!line) continue;
-    const cols = line.split(",");
-    if (cols.length < 6) continue;
-    if (cols[1].trim() !== "TX") continue;
-    if (cols[2].trim() !== month) continue;
-    const calRaw = cols[0].trim();
-    if (calRaw.length !== 8) continue;
-    const cal = `${calRaw.slice(0, 4)}-${calRaw.slice(4, 6)}-${calRaw.slice(6, 8)}`;
-    const clock = cols[3].trim().padStart(6, "0");
-    const sess = sessionOfClock(clock);
-    if (!sess) continue;
-    const price = Number(cols[4]);
-    const qty = Number(cols[5]) / 2;
-    if (!Number.isFinite(price) || price <= 0) continue;
-    const hhmm = clock.slice(0, 4);
-    const key = `${cal}|${hhmm}|${sess}`;
-    const acc = buckets.get(key);
-    if (!acc) buckets.set(key, { o: price, h: price, l: price, c: price, v: qty, cal, sess, hhmm });
-    else {
-      acc.h = Math.max(acc.h, price);
-      acc.l = Math.min(acc.l, price);
-      acc.c = price;
-      acc.v += qty;
-    }
+const CACHE_DIR = join(tmpdir(), "tx-channel-box-bars-v1");
+const HISTORY_DAYS = 20;
+const DATASET_TTL_MS = 12_000;
+
+type Acc = { o: number; h: number; l: number; c: number; v: number; cal: string; sess: SessionKind; hhmm: string };
+
+function yieldLoop(): Promise<void> {
+  return new Promise((resolve) => setImmediate(resolve));
+}
+
+async function removeQuiet(path: string): Promise<void> {
+  await unlink(path).catch(() => undefined);
+}
+
+function ingestTickLine(line: string, month: string, buckets: Map<string, Acc>): void {
+  const cols = line.split(",");
+  if (cols.length < 6 || cols[1].trim() !== "TX" || cols[2].trim() !== month) return;
+  const calRaw = cols[0].trim();
+  const clock = cols[3].trim().padStart(6, "0");
+  const sess = sessionOfClock(clock);
+  const price = Number(cols[4]);
+  const qty = Number(cols[5]) / 2;
+  if (calRaw.length !== 8 || !sess || !Number.isFinite(price) || price <= 0) return;
+  const cal = `${calRaw.slice(0, 4)}-${calRaw.slice(4, 6)}-${calRaw.slice(6, 8)}`;
+  const hhmm = clock.slice(0, 4);
+  const key = `${cal}|${hhmm}|${sess}`;
+  const acc = buckets.get(key);
+  if (!acc) buckets.set(key, { o: price, h: price, l: price, c: price, v: qty, cal, sess, hhmm });
+  else {
+    acc.h = Math.max(acc.h, price);
+    acc.l = Math.min(acc.l, price);
+    acc.c = price;
+    acc.v += qty;
   }
+}
+
+function minutesFromBuckets(buckets: Map<string, Acc>, tradeDate: string, month: string): MinuteBar[] {
   const out: MinuteBar[] = [];
   for (const acc of buckets.values()) {
     out.push({
@@ -233,35 +270,145 @@ function parseTickCsv(text: string, tradeDate: string, month: string): MinuteBar
   return out;
 }
 
-async function loadTickMinutes(tradeDate: string, month: string): Promise<MinuteBar[]> {
-  const c = cache();
-  const key = `${tradeDate}|${month}`;
-  const hit = c.minutes.get(key);
-  if (hit) return hit;
+async function parseTickFile(path: string, tradeDate: string, month: string): Promise<MinuteBar[]> {
+  const decoder = new TextDecoder("big5");
+  const buckets = new Map<string, Acc>();
+  let pending = Buffer.alloc(0);
+  let lineNo = 0;
+  let sinceYield = 0;
+  const stream = createReadStream(path, { highWaterMark: 64 * 1024 });
+  const takeLine = (buf: Buffer, start: number, end: number) => {
+    if (lineNo > 0 && end > start) ingestTickLine(decoder.decode(buf.subarray(start, end)), month, buckets);
+    lineNo += 1;
+  };
+  for await (const chunk of stream) {
+    const piece = chunk as Buffer;
+    const buf = pending.length ? Buffer.concat([pending, piece]) : piece;
+    let start = 0;
+    for (let i = 0; i < buf.length; i++) {
+      if (buf[i] !== 10) continue;
+      let end = i;
+      if (end > start && buf[end - 1] === 13) end -= 1;
+      takeLine(buf, start, end);
+      start = i + 1;
+      sinceYield += 1;
+      if (sinceYield >= 8000) {
+        sinceYield = 0;
+        await yieldLoop();
+      }
+    }
+    pending = start < buf.length ? Buffer.from(buf.subarray(start)) : Buffer.alloc(0);
+  }
+  if (pending.length) takeLine(pending, 0, pending.length);
+  return minutesFromBuckets(buckets, tradeDate, month);
+}
+
+async function downloadZip(tradeDate: string, dest: string): Promise<void> {
   const stamp = tradeDate.replaceAll("-", "_");
   const res = await fetch(`${TICK_ZIP}${stamp}.zip`, { headers: { "User-Agent": UA }, cache: "no-store" });
-  if (!res.ok) throw new Error(`逐筆檔不存在 ${tradeDate}`);
-  const zip = new Uint8Array(await res.arrayBuffer());
-  const files = unzipSync(zip);
-  const name = Object.keys(files)[0];
-  if (!name) throw new Error(`逐筆檔是空的 ${tradeDate}`);
-  const text = decodeBig5(files[name]);
-  const bars = parseTickCsv(text, tradeDate, month);
-  c.minutes.set(key, bars);
+  if (!res.ok || !res.body) throw new Error(`逐筆檔不存在 ${tradeDate}`);
+  await pipeline(Readable.fromWeb(res.body as import("stream/web").ReadableStream), createWriteStream(dest));
+}
+
+async function unzipFirstCsv(zipPath: string, csvPath: string): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const fail = (err: unknown) => {
+      if (settled) return;
+      settled = true;
+      reject(err instanceof Error ? err : new Error(String(err)));
+    };
+    const output = createWriteStream(csvPath);
+    output.on("error", fail);
+    output.on("finish", () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    });
+    let saw = false;
+    const unzip = new Unzip((file) => {
+      if (saw) return;
+      saw = true;
+      file.ondata = (err, data, final) => {
+        if (err) {
+          fail(err);
+          return;
+        }
+        if (data?.length) output.write(Buffer.from(data));
+        if (final) output.end();
+      };
+      file.start();
+    });
+    unzip.register(UnzipInflate);
+    const input = createReadStream(zipPath, { highWaterMark: 64 * 1024 });
+    input.on("data", (chunk) => {
+      try {
+        const bytes = typeof chunk === "string" ? Buffer.from(chunk) : chunk;
+        unzip.push(bytes, false);
+      } catch (err) {
+        fail(err);
+      }
+    });
+    input.on("error", fail);
+    input.on("end", () => {
+      try {
+        unzip.push(new Uint8Array(0), true);
+        if (!saw) fail(new Error("逐筆檔是空的"));
+      } catch (err) {
+        fail(err);
+      }
+    });
+  });
+}
+
+function dayCachePath(tradeDate: string, month: string): string {
+  return join(CACHE_DIR, `${tradeDate}-${month}.json`);
+}
+
+function sortBars(bars: Bar[]): Bar[] {
+  bars.sort((a, b) => a.time - b.time);
   return bars;
 }
 
-async function mapPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const out: R[] = new Array(items.length);
-  let next = 0;
-  async function worker() {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await fn(items[i]);
+async function loadDayBars(tradeDate: string, month: string): Promise<DayBars> {
+  const c = cache();
+  const key = `${tradeDate}|${month}`;
+  const hit = c.days.get(key);
+  if (hit) return hit;
+  const cached = dayCachePath(tradeDate, month);
+  try {
+    const parsed = JSON.parse(await readFile(cached, "utf8")) as DayBars;
+    if (parsed?.month === month && Array.isArray(parsed.day5) && Array.isArray(parsed.night5)) {
+      c.days.set(key, parsed);
+      return parsed;
     }
+  } catch {
+    // Cache miss or a partial write. Rebuild from the tick file.
   }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
-  return out;
+
+  await mkdir(CACHE_DIR, { recursive: true });
+  const zipPath = join(CACHE_DIR, `${tradeDate}.zip`);
+  const csvPath = join(CACHE_DIR, `${tradeDate}.csv`);
+  try {
+    await downloadZip(tradeDate, zipPath);
+    await unzipFirstCsv(zipPath, csvPath);
+    await removeQuiet(zipPath);
+    const minutes = await parseTickFile(csvPath, tradeDate, month);
+    await removeQuiet(csvPath);
+    const bars: DayBars = {
+      month,
+      day5: aggregate(minutes, "5m", "day"),
+      day60: aggregate(minutes, "60m", "day"),
+      night5: aggregate(minutes, "5m", "night"),
+      night60: aggregate(minutes, "60m", "night"),
+    };
+    await writeFile(cached, JSON.stringify(bars));
+    c.days.set(key, bars);
+    return bars;
+  } finally {
+    await removeQuiet(zipPath);
+    await removeQuiet(csvPath);
+  }
 }
 
 function num(v: unknown): number {
@@ -483,6 +630,27 @@ function gapInfo(dayBars: Bar[], night: NightSummary | null): GapInfo | null {
 }
 
 export async function loadMarket(session: SessionKind, timeframe: Timeframe): Promise<MarketPayload> {
+  const dataset = await ensureDataset();
+  return payloadFrom(dataset, session, timeframe);
+}
+
+async function ensureDataset(): Promise<Dataset> {
+  const c = cache();
+  if (c.dataset && Date.now() - c.dataset.at < DATASET_TTL_MS) return c.dataset;
+  if (!c.inflight) {
+    c.inflight = buildDataset()
+      .then((dataset) => {
+        c.dataset = dataset;
+        return dataset;
+      })
+      .finally(() => {
+        c.inflight = undefined;
+      });
+  }
+  return c.inflight;
+}
+
+async function buildDataset(): Promise<Dataset> {
   const warnings: string[] = [];
   const dailyRows = await loadDailyRows();
   const picked = pickContracts(dailyRows);
@@ -499,40 +667,50 @@ export async function loadMarket(session: SessionKind, timeframe: Timeframe): Pr
     if (live.contract) picked.byDate[liveDate] = live.contract;
   }
 
-  const recent = tickDates.slice(-20);
-  // One trading day at a time: each tick file expands to tens of MB, and a small host cannot hold several at once.
-  const minuteChunks = await mapPool(recent, 1, async (date) => {
-    const month = picked.byDate[date];
-    if (!month) return [] as MinuteBar[];
-    try {
-      return await loadTickMinutes(date, month);
-    } catch (err) {
-      warnings.push(`${date} 逐筆資料讀取失敗`);
-      return [] as MinuteBar[];
-    }
-  });
-  let minutes = minuteChunks.flat();
+  const day5: Bar[] = [];
+  const day60: Bar[] = [];
+  const night5: Bar[] = [];
+  const night60: Bar[] = [];
+  const haveDates = new Set<string>();
 
-  const haveDates = new Set(minutes.map((m) => `${m.tradeDate}|${m.session}`));
-  let liveUsed = false;
+  // One trading day at a time. Each zip is streamed to disk, reduced to 5m/60m bars, then dropped.
+  for (const date of tickDates.slice(-HISTORY_DAYS)) {
+    const month = picked.byDate[date];
+    if (!month) continue;
+    try {
+      const day = await loadDayBars(date, month);
+      if (day.day5.length) haveDates.add(`${date}|day`);
+      if (day.night5.length) haveDates.add(`${date}|night`);
+      day5.push(...day.day5);
+      day60.push(...day.day60);
+      night5.push(...day.night5);
+      night60.push(...day.night60);
+    } catch {
+      warnings.push(`${date} 逐筆資料讀取失敗`);
+    }
+    await yieldLoop();
+  }
+
+  let liveDay = false;
+  let liveNight = false;
   if (live) {
     const dayDate = live.day[0]?.tradeDate;
     const nightDate = live.night[0]?.tradeDate;
     if (dayDate && live.day.length && !haveDates.has(`${dayDate}|day`)) {
-      minutes = minutes.concat(live.day);
-      if (session === "day") liveUsed = true;
+      day5.push(...aggregate(live.day, "5m", "day"));
+      day60.push(...aggregate(live.day, "60m", "day"));
+      liveDay = true;
     }
     if (nightDate && live.night.length && !haveDates.has(`${nightDate}|night`)) {
-      minutes = minutes.concat(live.night);
-      if (session === "night") liveUsed = true;
+      night5.push(...aggregate(live.night, "5m", "night"));
+      night60.push(...aggregate(live.night, "60m", "night"));
+      liveNight = true;
     }
-    // Refresh the latest session even when a partial file is absent: replace same trade date if live is newer and file missing.
   }
 
   const dayDaily = dailyBarsFromRows(dailyRows, picked.byDate, "day");
   const nightDaily = dailyBarsFromRows(dailyRows, picked.byDate, "night");
 
-  // If today's day session is live and not yet in the daily CSV, append a daily bar from MIS minutes.
   if (live?.day.length) {
     const d = live.day[0].tradeDate;
     if (!dayDaily.some((b) => b.tradeDate === d)) {
@@ -566,25 +744,41 @@ export async function loadMarket(session: SessionKind, timeframe: Timeframe): Pr
     }
   }
 
-  const sessionMinutes = minutes.filter((m) => m.session === session);
-  let bars: Bar[];
-  if (timeframe === "1d") {
-    bars = session === "day" ? dayDaily : nightDaily;
-  } else {
-    bars = aggregate(sessionMinutes, timeframe, session);
-  }
+  return {
+    at: Date.now(),
+    byDate: picked.byDate,
+    rolls: picked.rolls,
+    dayDaily,
+    nightDaily,
+    day5: sortBars(day5),
+    day60: sortBars(day60),
+    night5: sortBars(night5),
+    night60: sortBars(night60),
+    liveDay: liveDay ? live?.day ?? [] : [],
+    liveNight: liveNight ? live?.night ?? [] : [],
+    liveContract: live?.contract ?? "",
+    warnings,
+  };
+}
 
-  const night = summarizeNight(nightDaily, dayDaily);
-  const gap = gapInfo(dayDaily, night);
-  const contract = bars.at(-1)?.contract || live?.contract || "";
+function payloadFrom(dataset: Dataset, session: SessionKind, timeframe: Timeframe): MarketPayload {
+  let bars: Bar[];
+  if (timeframe === "1d") bars = session === "day" ? dataset.dayDaily : dataset.nightDaily;
+  else if (session === "day") bars = timeframe === "5m" ? dataset.day5 : dataset.day60;
+  else bars = timeframe === "5m" ? dataset.night5 : dataset.night60;
+
+  const liveUsed = session === "day" ? dataset.liveDay.length > 0 : dataset.liveNight.length > 0;
+  const night = summarizeNight(dataset.nightDaily, dataset.dayDaily);
+  const gap = gapInfo(dataset.dayDaily, night);
+  const contract = bars.at(-1)?.contract || dataset.liveContract;
 
   return {
     session,
     timeframe,
     bars,
     contract,
-    contractsByDate: picked.byDate,
-    rollDates: picked.rolls,
+    contractsByDate: dataset.byDate,
+    rollDates: dataset.rolls,
     night,
     gap,
     source: "臺灣期貨交易所：每日行情 CSV、前 30 個交易日逐筆成交；盤中與尚未入檔的時段用行情資訊網 1 分 K",
@@ -593,6 +787,6 @@ export async function loadMarket(session: SessionKind, timeframe: Timeframe): Pr
       ? "目前這一時段的逐筆檔還沒公布，K 棒來自期交所行情資訊網的 1 分 K，收盤後會改回逐筆成交。"
       : "歷史 K 棒由期交所逐筆成交合成；日 K 用每日行情。",
     updatedAt: new Date().toISOString(),
-    warnings,
+    warnings: dataset.warnings,
   };
 }

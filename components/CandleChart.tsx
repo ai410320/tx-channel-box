@@ -52,6 +52,8 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: "#2c3844" },
       timeScale: { borderColor: "#2c3844", timeVisible: true, secondsVisible: false },
+      handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
+      handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
       localization: {
         timeFormatter: (t: number) => formatTaipei(t, true),
       },

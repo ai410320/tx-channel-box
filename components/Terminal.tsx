@@ -76,6 +76,7 @@ export function Terminal() {
   const lastBar = payload?.bars.at(-1);
   const stale = payload && lastBar ? dataStale(payload, tf, session) : false;
   const [clock, setClock] = useState("");
+  const [panelOpen, setPanelOpen] = useState(false);
   useEffect(() => {
     const tick = () => {
       const p = taipeiParts();
@@ -167,7 +168,7 @@ export function Terminal() {
       {loading && !payload ? <div className="error">正在向期交所讀取台指期資料，第一次會比較久。</div> : null}
 
       <div className="layout">
-        <div>
+        <div className="chart-col">
           <CandleChart bars={payload?.bars ?? []} analysis={analysis} payload={payload} showNight={session === "day"} />
           <div className="legend">
             <span><i className="sw" style={{ background: "#e25b5b" }} />上升主軌與平行線</span>
@@ -175,11 +176,14 @@ export function Terminal() {
             <span><i className="sw" style={{ background: "#e0b15a" }} />中線與框</span>
             <span><i className="sw" style={{ background: "#7eb6ff" }} />力道投影</span>
             <span><i className="sw" style={{ background: "#c9a0ff" }} />夜盤高低（日盤圖參考）</span>
-            <span>紅漲綠跌。十字線可讀價格。滾輪縮放，拖曳平移。</span>
+            <span>紅漲綠跌。十字線可讀價格。單指左右拖曳，雙指縮放。</span>
           </div>
+          <button className="panel-toggle" type="button" aria-expanded={panelOpen} onClick={() => setPanelOpen((open) => !open)}>
+            {panelOpen ? "收合設定與統計" : "設定與統計"}
+          </button>
         </div>
 
-        <aside className="side">
+        <aside className={panelOpen ? "side open" : "side"}>
           <section>
             <h2>盤前與位置</h2>
             {gap ? (
