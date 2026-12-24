@@ -1,0 +1,25 @@
+{
+  "name": "tx-channel-box",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 43127",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 43127",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "fflate": "^0.8.2",
+    "lightweight-charts": "^5.0.9",
+    "next": "^15.5.9",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.2",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  }
+}
