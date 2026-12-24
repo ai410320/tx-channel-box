@@ -9,6 +9,7 @@ import {
   createChart,
   type IChartApi,
   type ISeriesApi,
+  type LogicalRange,
   type UTCTimestamp,
 } from "lightweight-charts";
 import { channelBounds, railPrice } from "@/lib/analysis";
@@ -28,7 +29,19 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
   const chartRef = useRef<IChartApi | null>(null);
   const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volumeRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const barsRef = useRef(bars);
+  const analysisRef = useRef(analysis);
+  const payloadRef = useRef(payload);
+  const showNightRef = useRef(showNight);
+  const shownBarsRef = useRef<Bar[]>([]);
+  const shownKeyRef = useRef("");
+  const drawRef = useRef<() => void>(() => {});
   const [cross, setCross] = useState("移動十字線可看開高低收");
+
+  barsRef.current = bars;
+  analysisRef.current = analysis;
+  payloadRef.current = payload;
+  showNightRef.current = showNight;
 
   useEffect(() => {
     if (!host.current) return;
@@ -60,7 +73,7 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
     candleRef.current = candles;
     volumeRef.current = volume;
 
-    const onMove = () => draw();
+    const onMove = () => drawRef.current();
     chart.timeScale().subscribeVisibleLogicalRangeChange(onMove);
     chart.subscribeCrosshairMove((param) => {
       if (!param.time || !candleRef.current) return;
@@ -70,13 +83,16 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
       setCross(`${formatTaipei(t)}　開 ${data.open}　高 ${data.high}　低 ${data.low}　收 ${data.close}`);
     });
 
-    const ro = new ResizeObserver(() => draw());
+    const ro = new ResizeObserver(() => drawRef.current());
     ro.observe(host.current);
 
-    function draw() {
+    drawRef.current = () => {
       const cvs = canvas.current;
       const ch = chartRef.current;
       const series = candleRef.current;
+      const currentBars = barsRef.current;
+      const currentAnalysis = analysisRef.current;
+      const currentPayload = payloadRef.current;
       if (!cvs || !ch || !series || !host.current) return;
       const rect = host.current.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
@@ -90,9 +106,9 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
       ctx.clearRect(0, 0, rect.width, rect.height);
       const xOf = (index: number) => ch.timeScale().logicalToCoordinate(index as never);
       const yOf = (price: number) => series.priceToCoordinate(price);
-      if (!analysis) return;
+      if (!currentAnalysis) return;
 
-      for (const box of analysis.boxes) {
+      for (const box of currentAnalysis.boxes) {
         const x1 = xOf(box.i1);
         const x2 = xOf(Math.max(box.i2, box.i1 + 1));
         const y1 = yOf(box.top);
@@ -108,15 +124,15 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
         ctx.fillText(box.label, x1 + 4, y1 - 4);
       }
 
-      analysis.channels.forEach((channel, idx) => {
-        drawChannel(ctx, channel, idx === 0, xOf, yOf, bars.length, analysis);
+      currentAnalysis.channels.forEach((channel, idx) => {
+        drawChannel(ctx, channel, idx === 0, xOf, yOf, currentBars.length, currentAnalysis);
       });
 
-      if (showNight && payload?.night) {
+      if (showNightRef.current && currentPayload?.night) {
         const lines: [number, string, string][] = [
-          [payload.night.high, "夜高", "#c9a0ff"],
-          [payload.night.low, "夜低", "#c9a0ff"],
-          [payload.night.close, "夜收", "#f0d7a2"],
+          [currentPayload.night.high, "夜高", "#c9a0ff"],
+          [currentPayload.night.low, "夜低", "#c9a0ff"],
+          [currentPayload.night.close, "夜收", "#f0d7a2"],
         ];
         for (const [price, label, color] of lines) {
           const y = yOf(price);
@@ -133,7 +149,7 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
         }
       }
 
-      for (const hint of analysis.hints) {
+      for (const hint of currentAnalysis.hints) {
         const x = xOf(hint.index);
         const y = yOf(hint.price);
         if (x == null || y == null) continue;
@@ -142,22 +158,31 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
         ctx.arc(x, y, 4, 0, Math.PI * 2);
         ctx.fill();
       }
-    }
+    };
 
-    (chart as IChartApi & { __draw?: () => void }).__draw = draw;
+    drawRef.current();
     return () => {
       ro.disconnect();
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(onMove);
       chart.remove();
       chartRef.current = null;
+      candleRef.current = null;
+      volumeRef.current = null;
+      shownBarsRef.current = [];
+      shownKeyRef.current = "";
     };
-    // Recreate when the bar identity changes enough to reset the view.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bars, analysis, payload, showNight]);
+  }, []);
 
   useEffect(() => {
     const chart = chartRef.current;
     const candles = candleRef.current;
     if (!chart || !candles || !bars.length) return;
+
+    const viewKey = payload ? `${payload.session}:${payload.timeframe}` : "";
+    const previousBars = shownBarsRef.current;
+    const previousRange = chart.timeScale().getVisibleLogicalRange();
+    const sameView = viewKey !== "" && viewKey === shownKeyRef.current && previousBars.length > 0 && previousRange != null;
+
     candles.setData(
       bars.map((b) => ({
         time: b.time as UTCTimestamp,
@@ -174,9 +199,17 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
         color: b.close >= b.open ? "rgba(226,91,91,0.45)" : "rgba(61,190,140,0.45)",
       })),
     );
-    chart.timeScale().fitContent();
-    const draw = (chart as IChartApi & { __draw?: () => void }).__draw;
-    draw?.();
+
+    if (!sameView || !previousRange) {
+      chart.timeScale().fitContent();
+    } else {
+      const restored = restoreRange(previousBars, bars, previousRange);
+      if (restored) chart.timeScale().setVisibleLogicalRange(restored);
+    }
+
+    shownBarsRef.current = bars;
+    shownKeyRef.current = viewKey;
+    drawRef.current();
   }, [bars, analysis, payload, showNight]);
 
   return (
@@ -186,6 +219,51 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
       <canvas className="overlay" ref={canvas} />
     </div>
   );
+}
+
+/** Keep the same candles and zoom after a refresh. Follow the newest bar only if that bar was already on screen. */
+function restoreRange(previous: Bar[], next: Bar[], range: LogicalRange): LogicalRange | null {
+  const width = range.to - range.from;
+  if (!(width > 0) || !previous.length || !next.length) return null;
+  const following = range.to >= previous.length - 1 - 1;
+  if (following) {
+    const rightPad = range.to - (previous.length - 1);
+    const to = next.length - 1 + rightPad;
+    return { from: to - width, to } as LogicalRange;
+  }
+  const from = mapLogical(previous, next, range.from);
+  const to = mapLogical(previous, next, range.to);
+  if (from == null || to == null || !(to > from)) return null;
+  return { from, to } as LogicalRange;
+}
+
+function mapLogical(previous: Bar[], next: Bar[], logical: number): number | null {
+  const last = previous.length - 1;
+  if (logical <= 0) {
+    const index = indexOfTime(next, previous[0].time);
+    return index == null ? null : index + logical;
+  }
+  if (logical >= last) {
+    const index = indexOfTime(next, previous[last].time);
+    return index == null ? null : index + (logical - last);
+  }
+  const left = Math.floor(logical);
+  const frac = logical - left;
+  const index = indexOfTime(next, previous[left].time);
+  if (index == null) return null;
+  return index + frac;
+}
+
+function indexOfTime(bars: Bar[], time: number): number | null {
+  let lo = 0;
+  let hi = bars.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (bars[mid].time === time) return mid;
+    if (bars[mid].time < time) lo = mid + 1;
+    else hi = mid - 1;
+  }
+  return null;
 }
 
 function drawChannel(
