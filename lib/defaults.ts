@@ -17,6 +17,7 @@ export const DEFAULT_PARAMS: AnalysisParams = {
   ruleSet: "original",
   stopAtrK: 1.5,
   costPoints: 2,
+  swingTimeBars: 20,
 };
 
 export const PARAM_HELP: { key: keyof AnalysisParams; label: string; hint: string; step: number }[] = [
@@ -33,4 +34,6 @@ export const PARAM_HELP: { key: keyof AnalysisParams; label: string; hint: strin
   { key: "channelCount", label: "候選軌道組數", hint: "畫出評分最高的幾組。預設 3。", step: 1 },
   { key: "parallelSteps", label: "上下再疊幾條平行線", hint: "主通道之外再複製的等距線。預設 2。", step: 1 },
   { key: "falseBreakBars", label: "假突破收回根數", hint: "突破後幾根內收回算假突破。預設 3。", step: 1 },
+  { key: "swingTimeBars", label: "短波段時間停損根數", hint: "日K做多短波段持有滿這麼多根仍未出場，就以收盤價平倉。預設 20。", step: 1 },
+  { key: "costPoints", label: "來回成本（點）", hint: "F 勝率優先與日K做多短波段每筆來回扣除的點數。預設 2。", step: 1 },
 ];

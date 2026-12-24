@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CandleChart } from "@/components/CandleChart";
 import { analyze, overallState } from "@/lib/analysis";
+import { buildAlerts, CONTRACT_LABEL, markProfit, unrealizedNtd, type ContractKind, type HeldLong } from "@/lib/alerts";
 import { DEFAULT_PARAMS, PARAM_HELP } from "@/lib/defaults";
 import { formatTaipei, isSessionOpen, isTradingHours, taipeiParts } from "@/lib/time";
 import type { AnalysisParams, AnalysisResult, EdgeMode, MarketPayload, RuleSet, SessionKind, Timeframe } from "@/lib/types";
@@ -11,6 +12,12 @@ const TIMEFRAMES: Timeframe[] = ["5m", "60m", "1d"];
 const TF_LABEL: Record<Timeframe, string> = { "5m": "5分", "60m": "60分", "1d": "日K" };
 
 const STORE = "tx-channel-params-v1";
+const HOLD_STORE = "tx-channel-held-long-v1";
+const RULE_LABEL: Record<RuleSet, string> = {
+  original: "原始規則",
+  F: "F 勝率優先",
+  swing: "日K做多短波段",
+};
 
 export function Terminal() {
   const [session, setSession] = useState<SessionKind>("day");
@@ -77,6 +84,9 @@ export function Terminal() {
   const stale = payload && lastBar ? dataStale(payload, tf, session) : false;
   const [clock, setClock] = useState("");
   const [panelOpen, setPanelOpen] = useState(false);
+  const [held, setHeld] = useState<HeldLong | null>(null);
+  const [holdDraft, setHoldDraft] = useState({ entry: "", kind: "small" as ContractKind, lots: "1" });
+  const [notifyOn, setNotifyOn] = useState(false);
   useEffect(() => {
     const tick = () => {
       const p = taipeiParts();
@@ -101,6 +111,69 @@ export function Terminal() {
       localStorage.setItem(STORE, JSON.stringify(next));
       return next;
     });
+  }
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(HOLD_STORE);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as HeldLong;
+      if (saved && Number.isFinite(saved.entry) && saved.lots > 0) {
+        setHeld(saved);
+        setHoldDraft({ entry: String(saved.entry), kind: saved.kind, lots: String(saved.lots) });
+      }
+    } catch {
+      /* ignore broken held-position settings */
+    }
+  }, []);
+
+  const markedHeld = useMemo(() => {
+    if (!held) return null;
+    let next = held;
+    for (const frame of ["60m", "1d"] as Timeframe[]) {
+      const book = books[frame];
+      const result = analyses[frame];
+      if (book && result) next = markProfit(next, book.bars, result, frame);
+    }
+    return next;
+  }, [held, books, analyses]);
+
+  useEffect(() => {
+    if (!markedHeld || !held) return;
+    if (markedHeld.sawProfit && !held.sawProfit) {
+      setHeld(markedHeld);
+      localStorage.setItem(HOLD_STORE, JSON.stringify(markedHeld));
+    }
+  }, [markedHeld, held]);
+
+  const alerts = useMemo(() => buildAlerts(books, analyses, markedHeld), [books, analyses, markedHeld]);
+
+  useEffect(() => {
+    if (!notifyOn || typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    const key = alerts.map((alert) => alert.id).join("|");
+    if (!key || sessionStorage.getItem("tx-alert-key") === key) return;
+    sessionStorage.setItem("tx-alert-key", key);
+    for (const alert of alerts) new Notification("台指期軌道框型", { body: alert.text });
+  }, [alerts, notifyOn]);
+
+  function saveHeld() {
+    const entry = Number(holdDraft.entry);
+    const lots = Number(holdDraft.lots);
+    if (!Number.isFinite(entry) || entry <= 0 || !Number.isFinite(lots) || lots <= 0) return;
+    const next: HeldLong = { entry, kind: holdDraft.kind, lots, sawProfit: false };
+    setHeld(next);
+    localStorage.setItem(HOLD_STORE, JSON.stringify(next));
+  }
+
+  function clearHeld() {
+    setHeld(null);
+    localStorage.removeItem(HOLD_STORE);
+  }
+
+  async function enableNotify() {
+    if (typeof Notification === "undefined") return;
+    const permission = await Notification.requestPermission();
+    setNotifyOn(permission === "granted");
   }
 
   const stats = analysis?.stats;
@@ -148,6 +221,11 @@ export function Terminal() {
             {stale ? <strong className="stale">資料可能延遲</strong> : <em>{sessionStatus(session)}</em>}
           </div>
         </div>
+        <div className="alerts" aria-live="polite">
+          {alerts.length ? alerts.map((alert) => (
+            <div key={alert.id} className={`alert ${alert.level}`}>{alert.text}</div>
+          )) : <div className="alert info">目前沒有下降軌道或持倉警示。</div>}
+        </div>
         <div className="now-tfs">
           {TIMEFRAMES.map((frame) => {
             const state = analyses[frame]?.state;
@@ -168,6 +246,33 @@ export function Terminal() {
           <div><span>停損說明</span><b>{situation?.stopNote || "—"}</b></div>
           <div><span>昨夜盤</span><b>{night ? `高 ${night.high}　低 ${night.low}　收 ${night.close}` : "—"}</b></div>
           <div><span>今日缺口</span><b className={gap && gap.gap < 0 ? "down" : "up"}>{gap ? `${gap.gap >= 0 ? "+" : ""}${gap.gap.toFixed(0)} 點` : "—"}</b></div>
+        </div>
+        <div className="hold-box">
+          <div className="hold-title">持有多單（選填）</div>
+          <div className="hold-form">
+            <label>進場價<input inputMode="decimal" value={holdDraft.entry} onChange={(e) => setHoldDraft((prev) => ({ ...prev, entry: e.target.value }))} /></label>
+            <label>契約
+              <select value={holdDraft.kind} onChange={(e) => setHoldDraft((prev) => ({ ...prev, kind: e.target.value as ContractKind }))}>
+                <option value="large">大台 200</option>
+                <option value="small">小台 50</option>
+                <option value="micro">微台 10</option>
+              </select>
+            </label>
+            <label>口數<input inputMode="numeric" value={holdDraft.lots} onChange={(e) => setHoldDraft((prev) => ({ ...prev, lots: e.target.value }))} /></label>
+            <div className="hold-actions">
+              <button type="button" onClick={saveHeld}>儲存持倉</button>
+              <button type="button" onClick={clearHeld}>清除</button>
+            </div>
+          </div>
+          {markedHeld && lastBar ? (
+            <p className={unrealizedNtd(markedHeld, lastBar.close) < 0 ? "down" : "up"}>
+              未實現損益 {unrealizedNtd(markedHeld, lastBar.close).toFixed(0)} 元
+              （{CONTRACT_LABEL[markedHeld.kind]} {markedHeld.lots} 口，進場 {markedHeld.entry}）
+            </p>
+          ) : <p className="hint">填入持有中的多單後，會用最新價計算未實現損益，並在接近中線、壓力或停損時提示。</p>}
+          <button type="button" className="notify-btn" onClick={() => void enableNotify()}>
+            {notifyOn ? "瀏覽器通知已開啟" : "開啟瀏覽器通知"}
+          </button>
         </div>
       </section>
 
@@ -242,10 +347,11 @@ export function Terminal() {
             <h2>簡單歷史統計</h2>
             <p className="hint">依目前週期、時段與參數，在已載入的歷史上重跑提示規則。這不是完整回測。</p>
             <div className="seg rule-switch" role="group" aria-label="統計規則">
-              <button type="button" className={params.ruleSet !== "F" ? "on" : ""} onClick={() => setRuleSet("original")}>原始規則</button>
+              <button type="button" className={params.ruleSet !== "F" && params.ruleSet !== "swing" ? "on" : ""} onClick={() => setRuleSet("original")}>原始規則</button>
               <button type="button" className={params.ruleSet === "F" ? "on" : ""} onClick={() => setRuleSet("F")}>F 勝率優先</button>
+              <button type="button" className={params.ruleSet === "swing" ? "on" : ""} onClick={() => setRuleSet("swing")}>日K做多短波段</button>
             </div>
-            <p className="hint">目前統計規則：{params.ruleSet === "F" ? "F 勝率優先" : "原始規則"}。</p>
+            <p className="hint">目前統計規則：{RULE_LABEL[params.ruleSet] ?? "原始規則"}。日K做多短波段以日K為主，其他週期也能計算。</p>
             {stats ? (
               <>
                 <div className="statgrid">
@@ -255,7 +361,7 @@ export function Terminal() {
                   <div className="stat">最大回撤<b>{stats.maxDrawdown.toFixed(1)} 點</b></div>
                   <div className="stat">平均獲利<b>{fmt(stats.avgWin)}</b></div>
                   <div className="stat">平均虧損<b>{fmt(stats.avgLoss)}</b></div>
-                  {stats.ruleSet === "F" ? (
+                  {stats.ruleSet === "F" || stats.ruleSet === "swing" ? (
                     <>
                       <div className="stat">平均毛損益<b>{fmt(stats.avgGross)}</b></div>
                       <div className="stat">平均淨損益<b>{fmt(stats.avgNet)}</b></div>
@@ -265,7 +371,9 @@ export function Terminal() {
                 <p className="hint">
                   {stats.ruleSet === "F"
                     ? `勝 ${stats.wins}、敗 ${stats.losses}。淨損益已扣每筆 ${params.costPoints} 點。`
-                    : `未平倉 ${stats.openTrades} 筆，不列入勝率。勝 ${stats.wins}、敗 ${stats.losses}。`}
+                    : stats.ruleSet === "swing"
+                      ? `未平倉 ${stats.openTrades} 筆，不列入勝率。勝 ${stats.wins}、敗 ${stats.losses}。淨損益已扣每筆 ${params.costPoints} 點。`
+                      : `未平倉 ${stats.openTrades} 筆，不列入勝率。勝 ${stats.wins}、敗 ${stats.losses}。`}
                 </p>
                 <ul>{stats.rules.map((r) => <li key={r}>{r}</li>)}</ul>
               </>

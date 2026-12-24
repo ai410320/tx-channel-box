@@ -148,37 +148,62 @@ function parseDailyCsv(text: string): DailyRow[] {
   return out;
 }
 
+const DAILY_HISTORY_START = "2024-01-01";
+
+async function fetchDailyChunk(start: string, end: string): Promise<DailyRow[]> {
+  const body = new URLSearchParams({
+    down_type: "1",
+    commodity_id: "TX",
+    commodity_id2: "",
+    queryStartDate: ymdSlash(start),
+    queryEndDate: ymdSlash(end),
+  });
+  const res = await fetchText(DAILY_CSV, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Referer: "https://www.taifex.com.tw/cht/3/futDailyMarketView",
+    },
+    body,
+  });
+  const buf = new Uint8Array(await res.arrayBuffer());
+  const text = decodeBig5(buf);
+  if (!text.startsWith("交易日期")) throw new Error("期交所每日行情沒有回傳 CSV");
+  return parseDailyCsv(text);
+}
+
 async function loadDailyRows(): Promise<DailyRow[]> {
   const c = cache();
   if (c.daily && Date.now() - c.daily.at < 10 * 60 * 1000) return c.daily.rows;
   const end = taipeiParts().ymd;
-  const start = addDays(end, -200);
-  const rows: DailyRow[] = [];
+  const disk = join(CACHE_DIR, "daily-rows.json");
+  try {
+    const cached = JSON.parse(await readFile(disk, "utf8")) as { savedOn: string; rows: DailyRow[] };
+    if (cached.savedOn === end && cached.rows.length > 100) {
+      c.daily = { at: Date.now(), rows: cached.rows };
+      return cached.rows;
+    }
+  } catch {
+    /* first load, or the cache file is missing */
+  }
+  const start = end < DAILY_HISTORY_START ? addDays(end, -200) : DAILY_HISTORY_START;
+  const chunks: Array<{ start: string; end: string }> = [];
   let cursor = start;
   while (cursor <= end) {
     const chunkEnd = addDays(cursor, 27) < end ? addDays(cursor, 27) : end;
-    const body = new URLSearchParams({
-      down_type: "1",
-      commodity_id: "TX",
-      commodity_id2: "",
-      queryStartDate: ymdSlash(cursor),
-      queryEndDate: ymdSlash(chunkEnd),
-    });
-    const res = await fetchText(DAILY_CSV, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-        Referer: "https://www.taifex.com.tw/cht/3/futDailyMarketView",
-      },
-      body,
-    });
-    const buf = new Uint8Array(await res.arrayBuffer());
-    const text = decodeBig5(buf);
-    if (!text.startsWith("交易日期")) throw new Error("期交所每日行情沒有回傳 CSV");
-    rows.push(...parseDailyCsv(text));
+    chunks.push({ start: cursor, end: chunkEnd });
     cursor = addDays(chunkEnd, 1);
   }
+  const rows: DailyRow[] = [];
+  for (let i = 0; i < chunks.length; i += 2) {
+    const batch = chunks.slice(i, i + 2);
+    const parts = await Promise.all(batch.map((chunk) => fetchDailyChunk(chunk.start, chunk.end)));
+    for (const part of parts) rows.push(...part);
+    await yieldLoop();
+  }
   c.daily = { at: Date.now(), rows };
+  await mkdir(CACHE_DIR, { recursive: true });
+  await writeFile(disk, JSON.stringify({ savedOn: end, rows }));
   return rows;
 }
 
@@ -976,7 +1001,7 @@ function payloadFrom(dataset: Dataset, session: SessionKind, timeframe: Timefram
     rollDates: dataset.rolls,
     night,
     gap,
-    source: "臺灣期貨交易所：每日行情 CSV、前 30 個交易日逐筆成交；盤中與尚未入檔的時段用行情資訊網 1 分 K",
+    source: "臺灣期貨交易所：日 K 用 2024-01 起的每日行情 CSV，近月依日盤成交量、不做換月回補；5 分與 60 分用前段逐筆成交；盤中與尚未入檔的時段用行情資訊網 1 分 K",
     live: liveUsed,
     liveNote: liveUsed
       ? "目前這一時段的逐筆檔還沒公布，K 棒來自期交所行情資訊網的 1 分 K，收盤後會改回逐筆成交。"

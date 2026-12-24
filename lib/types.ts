@@ -2,7 +2,7 @@ export type SessionKind = "day" | "night";
 export type Timeframe = "5m" | "60m" | "1d";
 export type EdgeMode = "wick" | "body";
 export type Direction = "up" | "down" | "range";
-export type RuleSet = "original" | "F";
+export type RuleSet = "original" | "F" | "swing";
 
 export interface Bar {
   /** Unix seconds of the bar start. */
@@ -76,12 +76,14 @@ export interface AnalysisParams {
   channelCount: number;
   parallelSteps: number;
   falseBreakBars: number;
-  /** original keeps the close-break stats. F is the win-rate variant. */
+  /** original keeps the close-break stats. F is the win-rate variant. swing is the long-only daily swing. */
   ruleSet: RuleSet;
   /** F stop distance beyond the rail or box edge, in entry-bar ATR. */
   stopAtrK: number;
-  /** F round-trip cost in index points. */
+  /** Round-trip cost in index points for F and the daily swing. */
   costPoints: number;
+  /** Daily-swing time stop, in bars. */
+  swingTimeBars: number;
 }
 
 export interface SwingPoint {

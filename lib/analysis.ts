@@ -8,6 +8,7 @@ import type {
   Direction,
   EdgeMode,
   Hint,
+  RuleSet,
   StatsResult,
   SwingPoint,
   Timeframe,
@@ -729,6 +730,16 @@ const STAT_RULES_F = [
   "每筆來回扣 2 點。勝率、平均損益與最大回撤用扣成本後的淨損益；畫面同時列出毛損益。",
 ];
 
+const STAT_RULES_SWING = [
+  "目前統計使用日K做多短波段。只做多，可留倉過夜。這仍是載入區間上的簡單歷史統計，不是完整回測。",
+  "行情先看當時已確認的主通道方向；沒有通道時改看區間框。",
+  "上升通道：低點距下軌在 0.15×ATR 內，且收盤沒有低於下軌超過 0.5×ATR，收盤做多，目標上軌。",
+  "下降通道：低點距下軌在 0.35×ATR 內，且收盤沒有跌破下軌，收盤做多，目標中線。這類單標記為下降軌道中的多單。",
+  "沒有通道時：低點靠近框底做多，目標框頂。",
+  "停損：收盤低於下軌或框底超過 0.5×ATR，或盤中低點碰到下軌或框底下方 1×ATR。跳空穿過停損價時，以開盤價成交。同一根先算停損。",
+  "持有滿 20 根仍未出場，以該根收盤價平倉。每筆來回扣 2 點。資料結束時還沒出場的單不列入勝率。",
+];
+
 function runStats(
   bars: Bar[],
   mode: EdgeMode,
@@ -737,8 +748,10 @@ function runStats(
   timeframe: Timeframe,
 ): StatsResult {
   const useF = params.ruleSet === "F";
+  const useSwing = params.ruleSet === "swing";
+  const ruleSet: RuleSet = useSwing ? "swing" : useF ? "F" : "original";
   const costPoints = Number.isFinite(params.costPoints) ? params.costPoints : 2;
-  const rules = useF ? STAT_RULES_F : STAT_RULES;
+  const rules = useSwing ? STAT_RULES_SWING : useF ? STAT_RULES_F : STAT_RULES;
   const last = bars.length - 1 - (liveLast ? 1 : 0);
   const samples: TradeStat[] = [];
   const grossPnls: number[] = [];
@@ -758,7 +771,7 @@ function runStats(
       openTrades: 0,
       samples,
       rules,
-      ruleSet: useF ? "F" : "original",
+      ruleSet,
     };
   }
 
@@ -767,7 +780,7 @@ function runStats(
   let i = params.atrLen + 2;
   while (i <= last) {
     const snap = snapshot(bars, mode, params, i);
-    const setup = entrySetup(bars, snap, params, i);
+    const setup = useSwing ? swingEntry(bars, snap, params, i) : entrySetup(bars, snap, params, i);
     if (!setup) {
       i++;
       continue;
@@ -803,7 +816,7 @@ function runStats(
       }
     }
     const gross = setup.side === "long" ? exitPrice - entry : entry - exitPrice;
-    const pnl = useF ? gross - costPoints : gross;
+    const pnl = useF || useSwing ? gross - costPoints : gross;
     grossPnls.push(gross);
     samples.push({
       entryIndex: i,
@@ -843,7 +856,7 @@ function runStats(
     openTrades: open,
     samples: samples.slice(-12),
     rules,
-    ruleSet: useF ? "F" : "original",
+    ruleSet,
   };
 }
 
@@ -855,6 +868,7 @@ interface Setup {
   boxTop?: number;
   boxBottom?: number;
   targetSpan?: number;
+  regime?: "up" | "down" | "box";
 }
 
 function entrySetup(bars: Bar[], snap: Snapshot, params: AnalysisParams, i: number): Setup | null {
@@ -895,6 +909,33 @@ function entrySetup(bars: Bar[], snap: Snapshot, params: AnalysisParams, i: numb
   if (ch.direction === "down" && bar.close >= upper - tol && bar.close <= upper + br && lower < bar.close) {
     return confirmEntry(bars, params, i, { side: "short", label: "上軌偏空", kind: "channel", channel: ch });
   }
+  return null;
+}
+
+function swingEntry(bars: Bar[], snap: Snapshot, params: AnalysisParams, i: number): Setup | null {
+  const bar = bars[i];
+  const atr = snap.atr || 1;
+  const ch = activeChannel(snap);
+  if (ch) {
+    const { lower, upper } = channelBounds(ch, i);
+    if (upper <= bar.close) return null;
+    if (ch.direction === "up") {
+      if (Math.abs(bar.low - lower) <= 0.15 * atr && bar.close >= lower - 0.5 * atr) {
+        return { side: "long", label: "上升軌道下軌做多", kind: "channel", channel: ch, regime: "up" };
+      }
+      return null;
+    }
+    if (Math.abs(bar.low - lower) <= 0.35 * atr && bar.close >= lower) {
+      return { side: "long", label: "下降軌道中的多單", kind: "channel", channel: ch, regime: "down" };
+    }
+    return null;
+  }
+  const box = [...snap.boxes].reverse().find((b) => (b.kind === "range" || b.kind === "pullback") && b.i2 < i);
+  if (!box) return null;
+  if (Math.abs(bar.low - box.bottom) <= 0.15 * atr && bar.close >= box.bottom - 0.5 * atr && bar.close <= box.top) {
+    return { side: "long", label: "框底做多", kind: "box", boxTop: box.top, boxBottom: box.bottom, regime: "box" };
+  }
+  void params;
   return null;
 }
 
@@ -941,6 +982,7 @@ function manageTrade(
   entryAtr: number,
 ): { price: number; reason: string } | null {
   const bar = bars[j];
+  if (params.ruleSet === "swing") return manageSwing(bars, params, setup, entryIndex, j, atrJ);
   if (params.ruleSet === "F") {
     const stopAtrK = Number.isFinite(params.stopAtrK) ? params.stopAtrK : 1.5;
     const pad = stopAtrK * entryAtr;
@@ -993,6 +1035,45 @@ function manageTrade(
   void mode;
   void entryIndex;
   void bars;
+  return null;
+}
+
+function manageSwing(
+  bars: Bar[],
+  params: AnalysisParams,
+  setup: Setup,
+  entryIndex: number,
+  j: number,
+  atrJ: number,
+): { price: number; reason: string } | null {
+  const bar = bars[j];
+  const atr = atrJ || 1;
+  const entry = bars[entryIndex].close;
+  let lower: number;
+  let target: number;
+  let targetReason: string;
+  if (setup.kind === "channel" && setup.channel) {
+    const bounds = channelBounds(setup.channel, j);
+    lower = bounds.lower;
+    if (setup.regime === "down") {
+      target = (bounds.lower + bounds.upper) / 2;
+      targetReason = "碰到中線停利";
+    } else {
+      target = bounds.upper;
+      targetReason = "碰到上軌停利";
+    }
+  } else {
+    lower = setup.boxBottom ?? bar.close;
+    target = setup.boxTop ?? bar.close;
+    targetReason = "碰到框頂停利";
+  }
+  const stopped = stopFill(bar, "long", lower - atr);
+  if (stopped != null) return { price: stopped, reason: "碰到盤中停損" };
+  const targeted = targetFill(bar, "long", target, entry);
+  if (targeted != null) return { price: targeted, reason: targetReason };
+  if (bar.close < lower - 0.5 * atr) return { price: bar.close, reason: "收盤跌破停損" };
+  const timeBars = Number.isFinite(params.swingTimeBars) ? Math.max(1, Math.round(params.swingTimeBars)) : 20;
+  if (j - entryIndex >= timeBars) return { price: bar.close, reason: "時間停損" };
   return null;
 }
 

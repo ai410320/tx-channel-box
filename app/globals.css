@@ -62,8 +62,21 @@ button { cursor: pointer; }
 .params input { width: 72px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
 .hint { color: var(--muted); font-size: 12px; }
 
-.rule-switch { margin: 8px 0; width: fit-content; max-width: 100%; }
-.rule-switch button { min-height: 44px; }
+.rule-switch { margin: 8px 0; width: 100%; flex-wrap: wrap; }
+.rule-switch button { min-height: 44px; flex: 1 1 auto; }
+.alerts { display: grid; gap: 6px; margin-top: 10px; }
+.alert { padding: 8px 10px; border-radius: 8px; font-size: 14px; line-height: 1.4; background: #243140; }
+.alert.warn { background: #3a2a18; color: #f0d7a2; }
+.alert.stop { background: #3a1c1c; color: #ffb4b4; }
+.alert.info { background: #1c3140; color: #d5e7f5; }
+.hold-box { margin-top: 10px; display: grid; gap: 6px; }
+.hold-title { font-size: 13px; color: var(--amber); }
+.hold-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.hold-form label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.hold-form input, .hold-form select { width: 100%; min-height: 44px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; color: var(--text); }
+.hold-actions { display: flex; gap: 6px; align-items: flex-end; }
+.hold-actions button, .notify-btn { min-height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); padding: 0 10px; }
+.hold-box p { margin: 0; font-size: 14px; }
 .statgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .stat { background: var(--panel-2); border-radius: 8px; padding: 8px; }
 .stat b { display: block; font-size: 16px; margin-top: 2px; }
@@ -117,6 +130,7 @@ button { cursor: pointer; }
   .now-state, .now-price b { font-size: 30px; }
   .now-grid { grid-template-columns: 1fr; }
   .now-grid b { font-size: 16px; }
+  .hold-form { grid-template-columns: 1fr 1fr; }
   .params input, .side button { min-height: 44px; }
   .statgrid { grid-template-columns: 1fr 1fr; }
 }
@@ -127,7 +141,9 @@ button { cursor: pointer; }
   .chart-wrap { min-height: 52vh; height: 52vh; }
   .statgrid { grid-template-columns: 1fr; }
   .rule-switch { width: 100%; }
-  .rule-switch button { flex: 1 1 auto; }
+  .rule-switch button { flex: 1 1 100%; }
+  .hold-form { grid-template-columns: 1fr 1fr; }
+  .hold-actions { grid-column: 1 / -1; }
   .controls { gap: 8px; }
   .seg { flex: 0 1 auto; }
   .seg button { flex: 1 0 auto; }
