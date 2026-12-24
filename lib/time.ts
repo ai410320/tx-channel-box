@@ -82,7 +82,47 @@ export function weekdayOf(ymd: string): number {
 
 /** TAIFEX closed dates that are otherwise weekdays. Night sessions belong to the next open trade date. */
 const TAIFEX_HOLIDAYS = new Set([
+  "2024-01-01",
+  "2024-02-06",
+  "2024-02-07",
+  "2024-02-08",
+  "2024-02-09",
+  "2024-02-12",
+  "2024-02-13",
+  "2024-02-14",
+  "2024-02-28",
+  "2024-04-04",
+  "2024-04-05",
+  "2024-05-01",
+  "2024-06-10",
+  "2024-07-24",
+  "2024-07-25",
+  "2024-09-17",
+  "2024-10-02",
+  "2024-10-03",
+  "2024-10-10",
+  "2024-10-31",
+  "2025-01-01",
+  "2025-01-23",
+  "2025-01-24",
+  "2025-01-27",
+  "2025-01-28",
+  "2025-01-29",
+  "2025-01-30",
+  "2025-01-31",
+  "2025-02-28",
+  "2025-04-03",
+  "2025-04-04",
+  "2025-05-01",
+  "2025-05-30",
+  "2025-09-29",
+  "2025-10-06",
+  "2025-10-10",
+  "2025-10-24",
+  "2025-12-25",
   "2026-01-01",
+  "2026-02-12",
+  "2026-02-13",
   "2026-02-16",
   "2026-02-17",
   "2026-02-18",
@@ -93,9 +133,11 @@ const TAIFEX_HOLIDAYS = new Set([
   "2026-04-06",
   "2026-05-01",
   "2026-06-19",
+  "2026-07-10",
   "2026-09-25",
   "2026-09-28",
   "2026-10-09",
+  "2026-10-23",
   "2026-10-26",
   "2026-12-25",
   "2027-01-01",
@@ -104,6 +146,16 @@ const TAIFEX_HOLIDAYS = new Set([
 export function isTradingDay(ymd: string): boolean {
   const weekday = weekdayOf(ymd);
   return weekday >= 1 && weekday <= 5 && !TAIFEX_HOLIDAYS.has(ymd);
+}
+
+/** Previous TAIFEX trade date before ymd. The night session for ymd opened on that evening. */
+export function previousTradingDay(ymd: string): string {
+  let cursor = addDays(ymd, -1);
+  for (let i = 0; i < 14; i++) {
+    if (isTradingDay(cursor)) return cursor;
+    cursor = addDays(cursor, -1);
+  }
+  return cursor;
 }
 
 /** Next TAIFEX trade date after ymd. Friday night, and the night before a holiday, belong to the following open day. */

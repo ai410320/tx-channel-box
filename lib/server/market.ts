@@ -6,12 +6,13 @@ import { join } from "path";
 import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import { Unzip, UnzipInflate } from "fflate";
-import { aggregate } from "../bars";
-import { addDays, monthCode, nightBarCalendarDate, nightEveningDate, nightTradeDate, taipeiParts, taipeiUnix } from "../time";
+import { aggregate, fullDailyBars, mergeChronological } from "../bars";
+import { addDays, monthCode, nightBarCalendarDate, nightEveningDate, nightTradeDate, previousTradingDay, taipeiParts, taipeiUnix } from "../time";
 import type {
   Bar,
   GapInfo,
   MarketPayload,
+  MarketSession,
   MinuteBar,
   NightSummary,
   SessionKind,
@@ -739,12 +740,15 @@ function appendDailyFromBars(daily: Bar[], bars: Bar[], session: SessionKind): v
 
 function dailyBarsFromRows(rows: DailyRow[], byDate: Record<string, string>, session: SessionKind): Bar[] {
   const out: Bar[] = [];
-  for (const date of Object.keys(byDate).sort()) {
+  const dates = Object.keys(byDate).sort();
+  for (let i = 0; i < dates.length; i++) {
+    const date = dates[i];
     const month = byDate[date];
     const row = rows.find((r) => r.date === date && r.month === month && r.session === session);
     if (!row) continue;
     const stamp = session === "day" ? "084500" : "150000";
-    const ymd = session === "day" ? date : addDays(date, -1);
+    // Night session opens on the previous trade date evening, including Friday and the evening before a holiday.
+    const ymd = session === "day" ? date : i > 0 ? dates[i - 1] : previousTradingDay(date);
     out.push({
       time: taipeiUnix(ymd, stamp),
       tradeDate: date,
@@ -829,7 +833,7 @@ function gapInfo(dayBars: Bar[], night: NightSummary | null): GapInfo | null {
   };
 }
 
-export async function loadMarket(session: SessionKind, timeframe: Timeframe): Promise<MarketPayload> {
+export async function loadMarket(session: MarketSession, timeframe: Timeframe): Promise<MarketPayload> {
   const dataset = await ensureDataset();
   return payloadFrom(dataset, session, timeframe);
 }
@@ -997,15 +1001,30 @@ async function buildDataset(): Promise<Dataset> {
   };
 }
 
-function payloadFrom(dataset: Dataset, session: SessionKind, timeframe: Timeframe): MarketPayload {
+function payloadFrom(dataset: Dataset, session: MarketSession, timeframe: Timeframe): MarketPayload {
   let bars: Bar[];
-  if (timeframe === "1d") bars = session === "day" ? dataset.dayDaily : dataset.nightDaily;
+  const warnings = [...dataset.warnings];
+  if (session === "full") {
+    if (timeframe === "1d") {
+      const merged = fullDailyBars(dataset.dayDaily, dataset.nightDaily);
+      bars = merged.bars;
+      if (merged.missingNight.length) {
+        warnings.push(`全盤日 K 有 ${merged.missingNight.length} 個交易日沒有夜盤資料，這些日子先只用日盤。`);
+      }
+    } else if (timeframe === "5m") bars = mergeChronological(dataset.day5, dataset.night5);
+    else bars = mergeChronological(dataset.day60, dataset.night60);
+  } else if (timeframe === "1d") bars = session === "day" ? dataset.dayDaily : dataset.nightDaily;
   else if (session === "day") bars = timeframe === "5m" ? dataset.day5 : dataset.day60;
   else bars = timeframe === "5m" ? dataset.night5 : dataset.night60;
 
-  const liveUsed = session === "day" ? dataset.liveDay.length > 0 : dataset.liveNight.length > 0;
-  const night = nightReference(dataset.nightDaily, dataset.dayDaily);
-  const gap = gapInfo(dataset.dayDaily, night);
+  const liveUsed =
+    session === "full"
+      ? dataset.liveDay.length > 0 || dataset.liveNight.length > 0
+      : session === "day"
+        ? dataset.liveDay.length > 0
+        : dataset.liveNight.length > 0;
+  const night = session === "day" ? nightReference(dataset.nightDaily, dataset.dayDaily) : null;
+  const gap = session === "day" ? gapInfo(dataset.dayDaily, night) : null;
   const contract = bars.at(-1)?.contract || dataset.liveContract;
 
   return {
@@ -1023,6 +1042,6 @@ function payloadFrom(dataset: Dataset, session: SessionKind, timeframe: Timefram
       ? "目前這一時段的逐筆檔還沒公布，K 棒來自期交所行情資訊網的 1 分 K，收盤後會改回逐筆成交。"
       : "歷史 K 棒由期交所逐筆成交合成；日 K 用每日行情。",
     updatedAt: new Date().toISOString(),
-    warnings: dataset.warnings,
+    warnings,
   };
 }

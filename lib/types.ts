@@ -1,4 +1,6 @@
 export type SessionKind = "day" | "night";
+/** Chart view. `full` merges night and day. `night` stays available on the API. */
+export type MarketSession = SessionKind | "full";
 export type Timeframe = "5m" | "60m" | "1d";
 export type EdgeMode = "wick" | "body";
 export type Direction = "up" | "down" | "range";
@@ -45,7 +47,7 @@ export interface GapInfo {
 }
 
 export interface MarketPayload {
-  session: SessionKind;
+  session: MarketSession;
   timeframe: Timeframe;
   bars: Bar[];
   contract: string;

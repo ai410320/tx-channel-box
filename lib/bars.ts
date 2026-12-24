@@ -74,6 +74,43 @@ function aggregateDaily(minutes: MinuteBar[], session: SessionKind): Bar[] {
   return out;
 }
 
+export function mergeChronological(dayBars: Bar[], nightBars: Bar[]): Bar[] {
+  return [...nightBars, ...dayBars].sort((a, b) => a.time - b.time || a.tradeDate.localeCompare(b.tradeDate));
+}
+
+/** Full-session daily bar: night open, range across both sessions, day close. */
+export function fullDailyBars(dayBars: Bar[], nightBars: Bar[]): { bars: Bar[]; missingNight: string[] } {
+  const nightByDate = new Map(nightBars.map((bar) => [bar.tradeDate, bar]));
+  const dayDates = new Set(dayBars.map((bar) => bar.tradeDate));
+  const missingNight: string[] = [];
+  const bars: Bar[] = [];
+  for (const day of dayBars) {
+    const night = nightByDate.get(day.tradeDate);
+    if (!night) {
+      missingNight.push(day.tradeDate);
+      bars.push(day);
+      continue;
+    }
+    bars.push({
+      time: night.time,
+      tradeDate: day.tradeDate,
+      session: "day",
+      contract: day.contract || night.contract,
+      open: night.open,
+      high: Math.max(night.high, day.high),
+      low: Math.min(night.low, day.low),
+      close: day.close,
+      volume: night.volume + day.volume,
+    });
+  }
+  for (const night of nightBars) {
+    if (dayDates.has(night.tradeDate)) continue;
+    bars.push({ ...night, session: "day" });
+  }
+  bars.sort((a, b) => a.time - b.time || a.tradeDate.localeCompare(b.tradeDate));
+  return { bars, missingNight };
+}
+
 function bucketKey(bar: MinuteBar, size: number, session: SessionKind): string {
   return `${bar.tradeDate}|${bucketStart(bar, size, session)}`;
 }

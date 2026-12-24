@@ -1,4 +1,5 @@
 import { bodyHigh, bodyLow } from "./bars";
+import { taipeiParts } from "./time";
 import type {
   AnalysisParams,
   AnalysisResult,
@@ -42,6 +43,10 @@ export function atrSeries(bars: Bar[], len: number): number[] {
     }
   }
   return out;
+}
+
+function taipeiHour(unixSec: number): number {
+  return taipeiParts(new Date(unixSec * 1000)).hour;
 }
 
 function edgeHigh(bar: Bar, mode: EdgeMode): number {
@@ -317,6 +322,7 @@ function buildBoxes(
   params: AnalysisParams,
   atrNow: number,
   asOf: number,
+  showGaps = true,
 ): { boxes: BoxZone[]; forceUnit: number | null; oneToOne: string | null } {
   const boxes: BoxZone[] = [];
   const minBars = Math.max(4, Math.round(params.rangeBars));
@@ -428,10 +434,13 @@ function buildBoxes(
     }
   }
 
-  // Gap box on the latest session open versus previous session close, using day bars only when present.
-  if (asOf >= 1) {
+  // Gap box on the latest session open versus previous session close. 全盤 draws no day gap.
+  if (showGaps && asOf >= 1) {
     for (let j = Math.max(1, asOf - 40); j <= asOf; j++) {
       if (bars[j].tradeDate === bars[j - 1].tradeDate) continue;
+      // 全盤 has no day/night gap line. Day-session charts still mark the day gap.
+      if (bars[j].session === "night" || bars[j - 1].session === "night") continue;
+      if (taipeiHour(bars[j].time) >= 15) continue;
       const gapTop = Math.max(bars[j].open, bars[j - 1].close);
       const gapBot = Math.min(bars[j].open, bars[j - 1].close);
       if (gapTop - gapBot >= Math.max(atrNow * 0.25, 8)) {
@@ -550,13 +559,13 @@ interface Snapshot {
   oneToOne: string | null;
 }
 
-function snapshot(bars: Bar[], mode: EdgeMode, params: AnalysisParams, asOf: number): Snapshot {
+function snapshot(bars: Bar[], mode: EdgeMode, params: AnalysisParams, asOf: number, showGaps = true): Snapshot {
   const atr = atrSeries(bars, params.atrLen);
   const pivots = findPivots(bars, mode, params, asOf);
   const direction = directionOf(bars, pivots, asOf);
   const atrNow = atr[asOf] || 1;
   const channels = fitChannels(bars, pivots, mode, params, atrNow, asOf, direction);
-  const built = buildBoxes(bars, pivots, mode, params, atrNow, asOf);
+  const built = buildBoxes(bars, pivots, mode, params, atrNow, asOf, showGaps);
   return { direction, atr: atrNow, pivots, channels, boxes: built.boxes, forceUnit: built.forceUnit, oneToOne: built.oneToOne };
 }
 
@@ -1278,6 +1287,7 @@ export function analyze(
   params: AnalysisParams,
   timeframe: Timeframe,
   liveLast = false,
+  showGaps = true,
 ): AnalysisResult {
   if (bars.length < 8) {
     return {
@@ -1306,7 +1316,7 @@ export function analyze(
     };
   }
   const asOf = bars.length - 1;
-  const snap = snapshot(bars, mode, params, asOf);
+  const snap = snapshot(bars, mode, params, asOf, showGaps);
   const hints = hintsAt(bars, snap, params, asOf);
   const wave = timeWave(bars, asOf);
   const state = classifyState(bars, snap, params, asOf);

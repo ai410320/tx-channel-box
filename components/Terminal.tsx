@@ -6,12 +6,13 @@ import { analyze, overallState } from "@/lib/analysis";
 import { buildAlerts, CONTRACT_LABEL, markProfit, unrealizedNtd, type ContractKind, type HeldLong } from "@/lib/alerts";
 import { DEFAULT_PARAMS, PARAM_HELP } from "@/lib/defaults";
 import { formatTaipei, isSessionOpen, isTradingHours, taipeiParts } from "@/lib/time";
-import type { AnalysisParams, AnalysisResult, EdgeMode, MarketPayload, RuleSet, SessionKind, Timeframe } from "@/lib/types";
+import type { AnalysisParams, AnalysisResult, EdgeMode, MarketPayload, MarketSession, RuleSet, Timeframe } from "@/lib/types";
 
 const TIMEFRAMES: Timeframe[] = ["5m", "60m", "1d"];
 const TF_LABEL: Record<Timeframe, string> = { "5m": "5分", "60m": "60分", "1d": "日K" };
 
 const STORE = "tx-channel-params-v1";
+const SESSION_STORE = "tx-channel-session-v1";
 const HOLD_STORE = "tx-channel-held-long-v1";
 const RULE_LABEL: Record<RuleSet, string> = {
   original: "原始規則",
@@ -20,7 +21,7 @@ const RULE_LABEL: Record<RuleSet, string> = {
 };
 
 export function Terminal() {
-  const [session, setSession] = useState<SessionKind>("day");
+  const [session, setSession] = useState<MarketSession>("full");
   const [tf, setTf] = useState<Timeframe>("5m");
   const [edge, setEdge] = useState<EdgeMode>("wick");
   const [params, setParams] = useState<AnalysisParams>(DEFAULT_PARAMS);
@@ -36,7 +37,14 @@ export function Terminal() {
     } catch {
       /* ignore broken local settings */
     }
+    const saved = localStorage.getItem(SESSION_STORE);
+    if (saved === "day" || saved === "full") setSession(saved);
   }, []);
+
+  function chooseSession(next: MarketSession) {
+    setSession(next);
+    localStorage.setItem(SESSION_STORE, next);
+  }
 
   const load = useCallback(async () => {
     setLoading((prev) => prev || Object.keys(books).length === 0);
@@ -73,10 +81,10 @@ export function Terminal() {
     const out: Partial<Record<Timeframe, AnalysisResult>> = {};
     for (const frame of TIMEFRAMES) {
       const book = books[frame];
-      if (book?.bars.length) out[frame] = analyze(book.bars, edge, params, frame, book.live);
+      if (book?.bars.length) out[frame] = analyze(book.bars, edge, params, frame, book.live, session !== "full");
     }
     return out;
-  }, [books, edge, params]);
+  }, [books, edge, params, session]);
   const analysis = analyses[tf] ?? null;
   const overall = overallState(analyses["1d"]?.state, analyses["60m"]?.state, analyses["5m"]?.state);
   const situation = analysis?.situation;
@@ -192,8 +200,8 @@ export function Terminal() {
         </div>
         <div className="controls">
           <div className="seg">
-            <button className={session === "day" ? "on" : ""} onClick={() => setSession("day")}>日盤</button>
-            <button className={session === "night" ? "on" : ""} onClick={() => setSession("night")}>夜盤</button>
+            <button className={session === "full" ? "on" : ""} onClick={() => chooseSession("full")}>全盤</button>
+            <button className={session === "day" ? "on" : ""} onClick={() => chooseSession("day")}>日盤</button>
           </div>
           <div className="seg">
             <button className={tf === "5m" ? "on" : ""} onClick={() => setTf("5m")}>5分</button>
@@ -210,7 +218,7 @@ export function Terminal() {
       <section className="now" aria-label="目前狀況">
         <div className="now-head">
           <div>
-            <div className="now-kicker">目前狀況 · {session === "day" ? "日盤" : "夜盤"} · {TF_LABEL[tf]}</div>
+            <div className="now-kicker">目前狀況 · {session === "day" ? "日盤" : "全盤"} · {TF_LABEL[tf]}</div>
             <div className={`now-state ${stateClass(overall.label)}`}>{analyses["60m"] ? overall.label : "判斷中"}</div>
             <div className="now-reason">{overall.reason}</div>
           </div>
@@ -244,8 +252,8 @@ export function Terminal() {
           <div><span>目前提示</span><b>{situation?.hint ?? "—"}</b></div>
           <div><span>停損參考</span><b>{situation?.stop == null ? "—" : situation.stop.toFixed(0)}</b></div>
           <div><span>停損說明</span><b>{situation?.stopNote || "—"}</b></div>
-          <div><span>昨夜盤</span><b>{night ? `高 ${night.high}　低 ${night.low}　收 ${night.close}` : "—"}</b></div>
-          <div><span>今日缺口</span><b className={gap && gap.gap < 0 ? "down" : "up"}>{gap ? `${gap.gap >= 0 ? "+" : ""}${gap.gap.toFixed(0)} 點` : "—"}</b></div>
+          {session === "day" ? <div><span>昨夜盤</span><b>{night ? `高 ${night.high}　低 ${night.low}　收 ${night.close}` : "—"}</b></div> : null}
+          {session === "day" ? <div><span>今日缺口</span><b className={gap && gap.gap < 0 ? "down" : "up"}>{gap ? `${gap.gap >= 0 ? "+" : ""}${gap.gap.toFixed(0)} 點` : "—"}</b></div> : null}
         </div>
         <div className="hold-box">
           <div className="hold-title">持有多單（選填）</div>
@@ -288,7 +296,7 @@ export function Terminal() {
             <span><i className="sw" style={{ background: "#3dbe8c" }} />下降主軌與平行線</span>
             <span><i className="sw" style={{ background: "#e0b15a" }} />中線與框</span>
             <span><i className="sw" style={{ background: "#7eb6ff" }} />力道投影</span>
-            <span><i className="sw" style={{ background: "#c9a0ff" }} />夜盤高低（日盤圖參考）</span>
+            {session === "day" ? <span><i className="sw" style={{ background: "#c9a0ff" }} />夜盤高低（日盤圖參考）</span> : null}
             <span>紅漲綠跌。十字線可讀價格。單指左右拖曳，雙指縮放。</span>
           </div>
           <button className="panel-toggle" type="button" aria-expanded={panelOpen} onClick={() => setPanelOpen((open) => !open)}>
@@ -299,24 +307,26 @@ export function Terminal() {
         <aside className={panelOpen ? "side open" : "side"}>
           <section>
             <h2>盤前與位置</h2>
-            {gap ? (
-              <div className="kv">
-                <span>日盤缺口</span>
-                <b className={gap.gap >= 0 ? "up" : "down"}>{gap.gap >= 0 ? "+" : ""}{gap.gap.toFixed(0)} 點</b>
-                <span>今開</span><b>{gap.dayOpen}</b>
-                <span>前一日收</span><b>{gap.prevDayClose}</b>
-                <span>對夜盤收</span>
-                <b>{gap.gapVsNight == null ? "—" : `${gap.gapVsNight >= 0 ? "+" : ""}${gap.gapVsNight.toFixed(0)} 點`}</b>
-              </div>
-            ) : <p>尚無缺口資料。</p>}
-            {night ? (
+            {session === "day" ? (
+              gap ? (
+                <div className="kv">
+                  <span>日盤缺口</span>
+                  <b className={gap.gap >= 0 ? "up" : "down"}>{gap.gap >= 0 ? "+" : ""}{gap.gap.toFixed(0)} 點</b>
+                  <span>今開</span><b>{gap.dayOpen}</b>
+                  <span>前一日收</span><b>{gap.prevDayClose}</b>
+                  <span>對夜盤收</span>
+                  <b>{gap.gapVsNight == null ? "—" : `${gap.gapVsNight >= 0 ? "+" : ""}${gap.gapVsNight.toFixed(0)} 點`}</b>
+                </div>
+              ) : <p>尚無缺口資料。</p>
+            ) : <p className="hint">全盤把夜盤與日盤接成一條連續走勢，不畫日盤缺口。</p>}
+            {session === "day" && night ? (
               <p>
                 夜盤 {night.tradeDate}：高 {night.high}、低 {night.low}、收 {night.close}。
                 {night.retestedSupport ? " 夜盤曾回測支撐。" : " 夜盤未明確回測前段支撐。"}
                 {night.note}
               </p>
             ) : null}
-            <p className="hint">日盤缺口＝今日 08:45 開盤減前一日盤 13:45 收盤。夜盤異常價不當錨點。</p>
+            {session === "day" ? <p className="hint">日盤缺口＝今日 08:45 開盤減前一日盤 13:45 收盤。夜盤異常價不當錨點。</p> : <p className="hint">夜盤異常價不當錨點。</p>}
           </section>
 
           <section>
@@ -416,14 +426,15 @@ function fmtLevel(price: number | null | undefined, name?: string): string {
   return `${price.toFixed(0)}${name ? ` ${name}` : ""}`;
 }
 
-function sessionStatus(session: SessionKind): string {
-  if (isSessionOpen(session)) return "交易中，自動更新";
+function sessionStatus(session: MarketSession): string {
+  if (session === "full" ? isTradingHours() : isSessionOpen(session)) return "交易中，自動更新";
   if (isTradingHours()) return "此時段已收盤";
   return "非交易時段";
 }
 
-function dataStale(payload: MarketPayload, tf: Timeframe, session: SessionKind): boolean {
-  if (!isSessionOpen(session)) return false;
+function dataStale(payload: MarketPayload, tf: Timeframe, session: MarketSession): boolean {
+  const open = session === "full" ? isTradingHours() : isSessionOpen(session);
+  if (!open) return false;
   const updatedAge = Date.now() - Date.parse(payload.updatedAt);
   if (!Number.isFinite(updatedAge) || updatedAge > 90_000) return true;
   if (tf === "1d") return false;
