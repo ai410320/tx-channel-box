@@ -1,0 +1,15 @@
+# 正式版：GitHub main 有新提交時，Render 會自動重新部署。
+services:
+  - type: web
+    name: tx-channel-box
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"

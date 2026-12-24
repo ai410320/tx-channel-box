@@ -500,7 +500,8 @@ export async function loadMarket(session: SessionKind, timeframe: Timeframe): Pr
   }
 
   const recent = tickDates.slice(-20);
-  const minuteChunks = await mapPool(recent, 4, async (date) => {
+  // One trading day at a time: each tick file expands to tens of MB, and a small host cannot hold several at once.
+  const minuteChunks = await mapPool(recent, 1, async (date) => {
     const month = picked.byDate[date];
     if (!month) return [] as MinuteBar[];
     try {

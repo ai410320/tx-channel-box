@@ -2,10 +2,13 @@
   "name": "tx-channel-box",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1 --port 43127",
     "build": "next build",
-    "start": "next start --hostname 127.0.0.1 --port 43127",
+    "start": "next start --hostname 0.0.0.0 --port ${PORT:-43127}",
     "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
