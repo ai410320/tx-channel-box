@@ -1,3 +1,4 @@
+import { setDefaultResultOrder } from "dns";
 import { createReadStream, createWriteStream } from "fs";
 import { mkdir, readFile, unlink, writeFile } from "fs/promises";
 import { tmpdir } from "os";
@@ -18,6 +19,11 @@ import type {
 } from "../types";
 
 const UA = "Mozilla/5.0 (compatible; TXChannelBox/1.0; research)";
+const MIS_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const MIS_HOME = "https://mis.taifex.com.tw/futures/";
+const MIS_DETAIL = "https://mis.taifex.com.tw/futures/api/getQuoteDetail";
+setDefaultResultOrder("ipv4first");
 const TICK_LIST = "https://www.taifex.com.tw/cht/3/dlFutPrevious30DaysSalesData";
 const TICK_ZIP = "https://www.taifex.com.tw/file/taifex/Dailydownload/DailydownloadCSV/Daily_";
 const DAILY_CSV = "https://www.taifex.com.tw/cht/3/futDataDown";
@@ -63,7 +69,10 @@ interface CacheState {
   daily?: { at: number; rows: DailyRow[] };
   tickDates?: { at: number; dates: string[] };
   days: Map<string, DayBars>;
+  dayLoadedAt: Map<string, number>;
   live?: { at: number; day: MinuteBar[]; night: MinuteBar[]; contract: string; dayQuote: QuoteSnap | null; nightQuote: QuoteSnap | null };
+  misCookie?: { at: number; value: string };
+  misChain: Promise<void>;
   dataset?: Dataset;
   inflight?: Promise<Dataset>;
 }
@@ -82,8 +91,12 @@ interface QuoteSnap {
 
 const g = globalThis as typeof globalThis & { __txCache?: CacheState };
 function cache(): CacheState {
-  if (!g.__txCache) g.__txCache = { days: new Map() };
-  return g.__txCache;
+  if (!g.__txCache) g.__txCache = { days: new Map(), dayLoadedAt: new Map(), misChain: Promise.resolve() };
+  const c = g.__txCache;
+  if (!c.days) c.days = new Map();
+  if (!c.dayLoadedAt) c.dayLoadedAt = new Map();
+  if (!c.misChain) c.misChain = Promise.resolve();
+  return c;
 }
 
 async function fetchText(url: string, init?: RequestInit): Promise<Response> {
@@ -370,20 +383,45 @@ function sortBars(bars: Bar[]): Bar[] {
   return bars;
 }
 
+function daySessionStillOpen(tradeDate: string): boolean {
+  const now = taipeiParts();
+  if (tradeDate !== now.ymd) return false;
+  // Today's zip is often night-only until the day session is published after 13:45.
+  return now.hour * 100 + now.minute < 1346;
+}
+
+function incompleteToday(tradeDate: string, bars: DayBars): boolean {
+  return tradeDate === taipeiParts().ymd && bars.day5.length === 0;
+}
+
 async function loadDayBars(tradeDate: string, month: string): Promise<DayBars> {
   const c = cache();
   const key = `${tradeDate}|${month}`;
   const hit = c.days.get(key);
-  if (hit) return hit;
+  const loadedAt = c.dayLoadedAt.get(key) ?? 0;
+  const stalePartial =
+    !!hit &&
+    incompleteToday(tradeDate, hit) &&
+    !daySessionStillOpen(tradeDate) &&
+    Date.now() - loadedAt > 5 * 60 * 1000;
+  if (hit && !stalePartial) return hit;
   const cached = dayCachePath(tradeDate, month);
-  try {
-    const parsed = JSON.parse(await readFile(cached, "utf8")) as DayBars;
-    if (parsed?.month === month && Array.isArray(parsed.day5) && Array.isArray(parsed.night5)) {
-      c.days.set(key, parsed);
-      return parsed;
+  if (!stalePartial) {
+    try {
+      const parsed = JSON.parse(await readFile(cached, "utf8")) as DayBars;
+      if (
+        parsed?.month === month &&
+        Array.isArray(parsed.day5) &&
+        Array.isArray(parsed.night5) &&
+        !incompleteToday(tradeDate, parsed)
+      ) {
+        c.days.set(key, parsed);
+        c.dayLoadedAt.set(key, Date.now());
+        return parsed;
+      }
+    } catch {
+      // Cache miss or a partial write. Rebuild from the tick file.
     }
-  } catch {
-    // Cache miss or a partial write. Rebuild from the tick file.
   }
 
   await mkdir(CACHE_DIR, { recursive: true });
@@ -402,8 +440,9 @@ async function loadDayBars(tradeDate: string, month: string): Promise<DayBars> {
       night5: aggregate(minutes, "5m", "night"),
       night60: aggregate(minutes, "60m", "night"),
     };
-    await writeFile(cached, JSON.stringify(bars));
+    if (!incompleteToday(tradeDate, bars)) await writeFile(cached, JSON.stringify(bars));
     c.days.set(key, bars);
+    c.dayLoadedAt.set(key, Date.now());
     return bars;
   } finally {
     await removeQuiet(zipPath);
@@ -416,31 +455,87 @@ function num(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-async function misQuote(marketType: "0" | "1"): Promise<QuoteSnap | null> {
-  const res = await fetchText(MIS_QUOTE, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Referer: "https://mis.taifex.com.tw/futures/" },
-    body: JSON.stringify({
-      MarketType: marketType,
-      SymbolType: "F",
-      KindID: "1",
-      CID: "TXF",
-      ExpireMonth: "",
-      RowSize: "全部",
-      PageNo: "",
-      SortColumn: "",
-      AscDesc: "A",
-    }),
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function misHeaders(cookie: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    "User-Agent": MIS_UA,
+    Accept: "application/json, text/plain, */*",
+    "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8",
+    "Content-Type": "application/json",
+    Origin: "https://mis.taifex.com.tw",
+    Referer: MIS_HOME,
+  };
+  if (cookie) headers.Cookie = cookie;
+  return headers;
+}
+
+async function withMisLock<T>(fn: () => Promise<T>): Promise<T> {
+  const c = cache();
+  let release!: () => void;
+  const previous = c.misChain;
+  c.misChain = new Promise<void>((resolve) => {
+    release = resolve;
   });
-  const json = (await res.json()) as { RtData?: { QuoteList?: Record<string, string>[] } };
-  const rows = (json.RtData?.QuoteList ?? []).filter((r) => /^TXF/.test(r.SymbolID || "") && r.SymbolID !== "TXF-S" && r.SymbolID !== "TXF-P");
-  rows.sort((a, b) => num(b.CTotalVolume) - num(a.CTotalVolume));
-  const top = rows[0];
+  await previous;
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
+
+async function refreshMisCookie(): Promise<string> {
+  const c = cache();
+  if (c.misCookie && Date.now() - c.misCookie.at < 10 * 60 * 1000) return c.misCookie.value;
+  const res = await fetch(MIS_HOME, {
+    headers: {
+      "User-Agent": MIS_UA,
+      Accept: "text/html,application/xhtml+xml",
+      "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8",
+    },
+    cache: "no-store",
+    redirect: "follow",
+  });
+  const cookies = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
+  const value = cookies.map((item) => item.split(";")[0]).filter(Boolean).join("; ");
+  c.misCookie = { at: Date.now(), value };
+  return value;
+}
+
+async function misPost(url: string, body: unknown): Promise<Response> {
+  return withMisLock(async () => {
+    let last = "未知錯誤";
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const cookie = await refreshMisCookie().catch(() => "");
+        const res = await fetch(url, {
+          method: "POST",
+          headers: misHeaders(cookie),
+          body: JSON.stringify(body),
+          cache: "no-store",
+        });
+        if (res.ok) return res;
+        last = String(res.status);
+        // 520 is Cloudflare's unknown-origin error. Retry it, and the other transient gateway codes.
+        if (![403, 429, 500, 502, 503, 520, 521, 522, 523, 524].includes(res.status)) break;
+      } catch (err) {
+        last = err instanceof Error ? err.message : "連線失敗";
+      }
+      cache().misCookie = undefined;
+      if (attempt < 2) await sleep(400 * 2 ** attempt);
+    }
+    throw new Error(`下載失敗 ${last} ${url}`);
+  });
+}
+
+function quoteFromRow(top: Record<string, string> | undefined): QuoteSnap | null {
   if (!top || !top.SymbolID) return null;
   const symbol = top.SymbolID;
-  const month = symbolToMonth(symbol);
   return {
-    contractMonth: month,
+    contractMonth: symbolToMonth(symbol),
     symbol,
     date: top.CDate || "",
     time: top.CTime || "",
@@ -450,6 +545,31 @@ async function misQuote(marketType: "0" | "1"): Promise<QuoteSnap | null> {
     last: num(top.CLastPrice),
     volume: num(top.CTotalVolume),
   };
+}
+
+async function misQuote(marketType: "0" | "1"): Promise<QuoteSnap | null> {
+  const res = await misPost(MIS_QUOTE, {
+    MarketType: marketType,
+    SymbolType: "F",
+    KindID: "1",
+    CID: "TXF",
+    ExpireMonth: "",
+    RowSize: "全部",
+    PageNo: "",
+    SortColumn: "",
+    AscDesc: "A",
+  });
+  const json = (await res.json()) as { RtData?: { QuoteList?: Record<string, string>[] } };
+  const rows = (json.RtData?.QuoteList ?? []).filter((r) => /^TXF/.test(r.SymbolID || "") && r.SymbolID !== "TXF-S" && r.SymbolID !== "TXF-P");
+  rows.sort((a, b) => num(b.CTotalVolume) - num(a.CTotalVolume));
+  return quoteFromRow(rows[0]);
+}
+
+async function misQuoteDetail(symbol: string): Promise<QuoteSnap | null> {
+  const res = await misPost(MIS_DETAIL, { SymbolID: [symbol] });
+  const json = (await res.json()) as { RtData?: { QuoteList?: Record<string, string>[] } };
+  const row = (json.RtData?.QuoteList ?? []).find((item) => item.SymbolID === symbol) ?? json.RtData?.QuoteList?.[0];
+  return quoteFromRow(row);
 }
 
 function symbolToMonth(symbol: string): string {
@@ -468,11 +588,7 @@ function symbolToMonth(symbol: string): string {
 }
 
 async function misMinutes(symbol: string, session: SessionKind, tradeDate: string, contract: string): Promise<MinuteBar[]> {
-  const res = await fetchText(MIS_CHART, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Referer: "https://mis.taifex.com.tw/futures/" },
-    body: JSON.stringify({ SymbolID: symbol }),
-  });
+  const res = await misPost(MIS_CHART, { SymbolID: symbol });
   const json = (await res.json()) as {
     RtCode?: string;
     RtData?: { Ticks?: string[][]; Quote?: { CDate?: string } };
@@ -526,23 +642,44 @@ function nightCalendar(endDate: string, startClockHHMM: string): string {
   return hm >= 1500 ? addDays(endDate, -1) : endDate;
 }
 
-async function loadLive(tradeDateGuess: string): Promise<NonNullable<CacheState["live"]>> {
+async function loadLive(tradeDateGuess: string, fallbackContract: string): Promise<NonNullable<CacheState["live"]> & { warnings: string[] }> {
   const c = cache();
-  if (c.live && Date.now() - c.live.at < 12_000) return c.live;
-  const [dayQ, nightQ] = await Promise.all([misQuote("0"), misQuote("1")]);
-  const contract = dayQ?.contractMonth || nightQ?.contractMonth || "";
+  if (c.live && Date.now() - c.live.at < 12_000) return { ...c.live, warnings: [] };
+  const warnings: string[] = [];
+  const dayQ = await misQuote("0").catch((err: unknown) => {
+    warnings.push(`日盤報價暫時讀不到：${err instanceof Error ? err.message : "未知錯誤"}`);
+    return null;
+  });
+  const nightQ = await misQuote("1").catch((err: unknown) => {
+    warnings.push(`夜盤報價暫時讀不到：${err instanceof Error ? err.message : "未知錯誤"}`);
+    return null;
+  });
+  const contract = dayQ?.contractMonth || nightQ?.contractMonth || fallbackContract;
   const daySymbol = dayQ?.symbol || (contract ? `${monthCode(contract)}-F` : "");
   const nightSymbol = nightQ?.symbol || (contract ? `${monthCode(contract)}-M` : "");
-  const dayDate = dayQ?.date
-    ? `${dayQ.date.slice(0, 4)}-${dayQ.date.slice(4, 6)}-${dayQ.date.slice(6, 8)}`
+  const dayDetail = !dayQ && daySymbol ? await misQuoteDetail(daySymbol).catch(() => null) : dayQ;
+  const nightDetail = !nightQ && nightSymbol ? await misQuoteDetail(nightSymbol).catch(() => null) : nightQ;
+  const dayQuote = dayQ ?? dayDetail;
+  const nightQuote = nightQ ?? nightDetail;
+  const dayDate = dayQuote?.date
+    ? `${dayQuote.date.slice(0, 4)}-${dayQuote.date.slice(4, 6)}-${dayQuote.date.slice(6, 8)}`
     : tradeDateGuess;
-  const nightEnd = nightQ?.date
-    ? `${nightQ.date.slice(0, 4)}-${nightQ.date.slice(4, 6)}-${nightQ.date.slice(6, 8)}`
+  const nightEnd = nightQuote?.date
+    ? `${nightQuote.date.slice(0, 4)}-${nightQuote.date.slice(4, 6)}-${nightQuote.date.slice(6, 8)}`
     : tradeDateGuess;
-  const [day, nightRaw] = await Promise.all([
-    daySymbol ? misMinutes(daySymbol, "day", dayDate, contract) : Promise.resolve([]),
-    nightSymbol ? misMinutes(nightSymbol, "night", nightEnd, contract) : Promise.resolve([]),
-  ]);
+  // Chart data is independent of the quote list. A quote failure must not drop today's bars.
+  const day = daySymbol
+    ? await misMinutes(daySymbol, "day", dayDate, contract).catch((err: unknown) => {
+        warnings.push(`日盤 1 分 K 暫時讀不到：${err instanceof Error ? err.message : "未知錯誤"}`);
+        return [] as MinuteBar[];
+      })
+    : [];
+  const nightRaw = nightSymbol
+    ? await misMinutes(nightSymbol, "night", nightEnd, contract).catch((err: unknown) => {
+        warnings.push(`夜盤 1 分 K 暫時讀不到：${err instanceof Error ? err.message : "未知錯誤"}`);
+        return [] as MinuteBar[];
+      })
+    : [];
   const night = nightRaw.map((bar) => {
     const clock = new Intl.DateTimeFormat("en-GB", {
       timeZone: "Asia/Taipei",
@@ -553,8 +690,29 @@ async function loadLive(tradeDateGuess: string): Promise<NonNullable<CacheState[
     const cal = nightCalendar(nightEnd, clock);
     return { ...bar, calendarDate: cal, time: taipeiUnix(cal, `${clock}00`), tradeDate: nightEnd };
   });
-  c.live = { at: Date.now(), day, night, contract, dayQuote: dayQ, nightQuote: nightQ };
-  return c.live;
+  const snap = { at: Date.now(), day, night, contract, dayQuote, nightQuote };
+  if (day.length || night.length) c.live = snap;
+  return { ...snap, warnings };
+}
+
+function appendDailyFromBars(daily: Bar[], bars: Bar[], session: SessionKind): void {
+  if (!bars.length) return;
+  const tradeDate = bars[bars.length - 1].tradeDate;
+  if (daily.some((bar) => bar.tradeDate === tradeDate)) return;
+  const slice = bars.filter((bar) => bar.tradeDate === tradeDate);
+  if (!slice.length) return;
+  daily.push({
+    time: session === "day" ? taipeiUnix(tradeDate, "084500") : slice[0].time,
+    tradeDate,
+    session,
+    contract: slice[0].contract,
+    open: slice[0].open,
+    high: Math.max(...slice.map((bar) => bar.high)),
+    low: Math.min(...slice.map((bar) => bar.low)),
+    close: slice[slice.length - 1].close,
+    volume: slice.reduce((sum, bar) => sum + bar.volume, 0),
+  });
+  daily.sort((a, b) => a.time - b.time);
 }
 
 function dailyBarsFromRows(rows: DailyRow[], byDate: Record<string, string>, session: SessionKind): Bar[] {
@@ -615,7 +773,9 @@ function summarizeNight(nightBars: Bar[], dayBars: Bar[]): NightSummary | null {
 
 function gapInfo(dayBars: Bar[], night: NightSummary | null): GapInfo | null {
   if (dayBars.length < 2) return null;
-  const today = dayBars[dayBars.length - 1];
+  const latestDate = dayBars.reduce((latest, bar) => (bar.tradeDate > latest ? bar.tradeDate : latest), dayBars[0].tradeDate);
+  const today = [...dayBars].reverse().find((bar) => bar.tradeDate === latestDate);
+  if (!today) return null;
   const prev = [...dayBars].reverse().find((b) => b.tradeDate < today.tradeDate);
   if (!prev) return null;
   const nightClose = night && night.tradeDate === today.tradeDate ? night.close : night?.close ?? null;
@@ -655,10 +815,13 @@ async function buildDataset(): Promise<Dataset> {
   const dailyRows = await loadDailyRows();
   const picked = pickContracts(dailyRows);
   const tickDates = await listTickDates();
-  const live = await loadLive(taipeiParts().ymd).catch((err: unknown) => {
+  const latestContract = Object.keys(picked.byDate).sort().at(-1);
+  const fallbackContract = latestContract ? picked.byDate[latestContract] : "";
+  const live = await loadLive(taipeiParts().ymd, fallbackContract).catch((err: unknown) => {
     warnings.push(`盤中行情暫時讀不到：${err instanceof Error ? err.message : "未知錯誤"}`);
     return null;
   });
+  if (live?.warnings.length) warnings.push(...live.warnings);
 
   if (live?.contract && !picked.byDate[live.dayQuote?.date ? `${live.dayQuote.date.slice(0, 4)}-${live.dayQuote.date.slice(4, 6)}-${live.dayQuote.date.slice(6, 8)}` : ""]) {
     const liveDate = live.dayQuote?.date
@@ -691,6 +854,29 @@ async function buildDataset(): Promise<Dataset> {
     await yieldLoop();
   }
 
+  // The listing cache can lag, and today's zip may appear after the day session closes.
+  const today = taipeiParts().ymd;
+  if (!haveDates.has(`${today}|day`)) {
+    const month = picked.byDate[today] || fallbackContract;
+    if (month) {
+      try {
+        const day = await loadDayBars(today, month);
+        if (day.day5.length && !day5.some((bar) => bar.tradeDate === today)) {
+          haveDates.add(`${today}|day`);
+          day5.push(...day.day5);
+          day60.push(...day.day60);
+        }
+        if (day.night5.length && !haveDates.has(`${today}|night`)) {
+          haveDates.add(`${today}|night`);
+          night5.push(...day.night5);
+          night60.push(...day.night60);
+        }
+      } catch {
+        // Today's tick file is often unpublished until after the session. Live bars cover that gap.
+      }
+    }
+  }
+
   let liveDay = false;
   let liveNight = false;
   if (live) {
@@ -710,6 +896,9 @@ async function buildDataset(): Promise<Dataset> {
 
   const dayDaily = dailyBarsFromRows(dailyRows, picked.byDate, "day");
   const nightDaily = dailyBarsFromRows(dailyRows, picked.byDate, "night");
+  // Daily CSV often lags the session. Once today's 5-minute bars exist, the gap must use that session.
+  appendDailyFromBars(dayDaily, day5, "day");
+  appendDailyFromBars(nightDaily, night5, "night");
 
   if (live?.day.length) {
     const d = live.day[0].tradeDate;
@@ -744,6 +933,12 @@ async function buildDataset(): Promise<Dataset> {
     }
   }
 
+  const keptWarnings = warnings.filter((warning) => {
+    if (day5.some((bar) => bar.tradeDate === today) && (warning.startsWith("日盤") || warning.startsWith("盤中行情"))) return false;
+    if (night5.some((bar) => bar.tradeDate === today) && warning.startsWith("夜盤")) return false;
+    return true;
+  });
+
   return {
     at: Date.now(),
     byDate: picked.byDate,
@@ -757,7 +952,7 @@ async function buildDataset(): Promise<Dataset> {
     liveDay: liveDay ? live?.day ?? [] : [],
     liveNight: liveNight ? live?.night ?? [] : [],
     liveContract: live?.contract ?? "",
-    warnings,
+    warnings: keptWarnings,
   };
 }
 

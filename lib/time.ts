@@ -77,7 +77,8 @@ export function isTradingHours(date = new Date()): boolean {
 }
 
 export function monthCode(yyyymm: string): string {
-  const codes = ["F", "G", "H", "J", "K", "M", "N", "Q", "U", "V", "X", "Z"];
+  // MIS symbols use A=Jan … L=Dec, for example TXFA7 = 2027/01.
+  const codes = "ABCDEFGHIJKL";
   const month = Number(yyyymm.slice(4, 6));
   const yearDigit = yyyymm.slice(3, 4);
   return `TXF${codes[month - 1]}${yearDigit}`;
