@@ -719,15 +719,51 @@ const STAT_RULES = [
   "資料結束時還沒出場的單不列入勝率。",
 ];
 
-function runStats(bars: Bar[], mode: EdgeMode, params: AnalysisParams, liveLast: boolean): StatsResult {
+const STAT_RULES_F = [
+  "目前統計使用 F 勝率優先。這仍是載入區間上的簡單歷史統計，不是完整回測。",
+  "每一根訊號只用當時已確認的轉折，不偷看後面的 K 棒。",
+  "進場條件與原始規則相同，但訊號 K 棒必須收在交易方向：做多要收盤高於開盤，做空要收盤低於開盤。",
+  "停利：軌道單看到該根中線；框單看到框的中點。停利價必須在進場價的獲利方向。",
+  "停損：盤中碰到軌道外側，或框單的框底／框頂外側，距離為進場當根 ATR 的 1.5 倍。做多軌道停在下軌下方，做空軌道停在上軌上方；框單做多停在框底下方，做空停在框頂上方。跳空穿過停損價時，以該根開盤價成交。同一根若停利與停損都碰到，先算停損。",
+  "5 分與 60 分若交易日改變仍未出場，以進場日最後一根收盤價平倉，原因記為收盤前平倉。資料在進場日結束時，也以最後一根收盤價平倉。日 K 每根已是當日收盤，所以不會只因下一根換日就平倉。",
+  "每筆來回扣 2 點。勝率、平均損益與最大回撤用扣成本後的淨損益；畫面同時列出毛損益。",
+];
+
+function runStats(
+  bars: Bar[],
+  mode: EdgeMode,
+  params: AnalysisParams,
+  liveLast: boolean,
+  timeframe: Timeframe,
+): StatsResult {
+  const useF = params.ruleSet === "F";
+  const costPoints = Number.isFinite(params.costPoints) ? params.costPoints : 2;
+  const rules = useF ? STAT_RULES_F : STAT_RULES;
   const last = bars.length - 1 - (liveLast ? 1 : 0);
   const samples: TradeStat[] = [];
+  const grossPnls: number[] = [];
   let open = 0;
   if (last < params.atrLen + 5) {
-    return { trades: 0, wins: 0, losses: 0, winRate: null, avgPnl: null, avgWin: null, avgLoss: null, maxDrawdown: 0, openTrades: 0, samples, rules: STAT_RULES };
+    return {
+      trades: 0,
+      wins: 0,
+      losses: 0,
+      winRate: null,
+      avgPnl: null,
+      avgWin: null,
+      avgLoss: null,
+      avgGross: null,
+      avgNet: null,
+      maxDrawdown: 0,
+      openTrades: 0,
+      samples,
+      rules,
+      ruleSet: useF ? "F" : "original",
+    };
   }
 
   const atr = atrSeries(bars, params.atrLen);
+  const flattenDaily = useF && timeframe !== "1d";
   let i = params.atrLen + 2;
   while (i <= last) {
     const snap = snapshot(bars, mode, params, i);
@@ -737,11 +773,18 @@ function runStats(bars: Bar[], mode: EdgeMode, params: AnalysisParams, liveLast:
       continue;
     }
     const entry = bars[i].close;
+    const entryAtr = atr[i] || snap.atr;
     let exitIndex = -1;
     let exitPrice = entry;
     let reason = "";
     for (let j = i + 1; j <= last; j++) {
-      const managed = manageTrade(bars, mode, params, setup, i, j, atr[j] || snap.atr);
+      if (flattenDaily && bars[j].tradeDate !== bars[i].tradeDate) {
+        exitIndex = j - 1;
+        exitPrice = bars[j - 1].close;
+        reason = "收盤前平倉";
+        break;
+      }
+      const managed = manageTrade(bars, mode, params, setup, i, j, atr[j] || snap.atr, entryAtr);
       if (managed) {
         exitIndex = j;
         exitPrice = managed.price;
@@ -750,10 +793,18 @@ function runStats(bars: Bar[], mode: EdgeMode, params: AnalysisParams, liveLast:
       }
     }
     if (exitIndex < 0) {
-      open++;
-      break;
+      if (useF) {
+        exitIndex = last;
+        exitPrice = bars[last].close;
+        reason = bars[last].tradeDate === bars[i].tradeDate ? "收盤前平倉" : "資料結束平倉";
+      } else {
+        open++;
+        break;
+      }
     }
-    const pnl = setup.side === "long" ? exitPrice - entry : entry - exitPrice;
+    const gross = setup.side === "long" ? exitPrice - entry : entry - exitPrice;
+    const pnl = useF ? gross - costPoints : gross;
+    grossPnls.push(gross);
     samples.push({
       entryIndex: i,
       exitIndex,
@@ -786,10 +837,13 @@ function runStats(bars: Bar[], mode: EdgeMode, params: AnalysisParams, liveLast:
     avgPnl: avg(samples.map((t) => t.pnl)),
     avgWin: avg(wins.map((t) => t.pnl)),
     avgLoss: avg(losses.map((t) => t.pnl)),
+    avgGross: avg(grossPnls),
+    avgNet: avg(samples.map((t) => t.pnl)),
     maxDrawdown: maxDd,
     openTrades: open,
     samples: samples.slice(-12),
-    rules: STAT_RULES,
+    rules,
+    ruleSet: useF ? "F" : "original",
   };
 }
 
@@ -811,24 +865,24 @@ function entrySetup(bars: Bar[], snap: Snapshot, params: AnalysisParams, i: numb
   const prev = bars[i - 1];
   const span = snap.forceUnit ?? (box ? box.top - box.bottom : 0);
   if (box && prev && bar.close > box.top + br && prev.close <= box.top + br && box.top + span > bar.close) {
-    return {
+    return confirmEntry(bars, params, i, {
       side: "long",
       label: "框頂突破",
       kind: "box",
       boxTop: box.top,
       boxBottom: box.bottom,
       targetSpan: span,
-    };
+    });
   }
   if (box && prev && bar.close < box.bottom - br && prev.close >= box.bottom - br && box.bottom - span < bar.close) {
-    return {
+    return confirmEntry(bars, params, i, {
       side: "short",
       label: "框底跌破",
       kind: "box",
       boxTop: box.top,
       boxBottom: box.bottom,
       targetSpan: span,
-    };
+    });
   }
 
   const ch = activeChannel(snap);
@@ -836,11 +890,43 @@ function entrySetup(bars: Bar[], snap: Snapshot, params: AnalysisParams, i: numb
   const { lower, upper } = channelBounds(ch, i);
   if (bar.close < lower - br || bar.close > upper + br) return null;
   if (ch.direction === "up" && bar.close <= lower + tol && bar.close >= lower - br && upper > bar.close) {
-    return { side: "long", label: "下軌偏多", kind: "channel", channel: ch };
+    return confirmEntry(bars, params, i, { side: "long", label: "下軌偏多", kind: "channel", channel: ch });
   }
   if (ch.direction === "down" && bar.close >= upper - tol && bar.close <= upper + br && lower < bar.close) {
-    return { side: "short", label: "上軌偏空", kind: "channel", channel: ch };
+    return confirmEntry(bars, params, i, { side: "short", label: "上軌偏空", kind: "channel", channel: ch });
   }
+  return null;
+}
+
+function confirmEntry(bars: Bar[], params: AnalysisParams, i: number, setup: Setup): Setup | null {
+  if (params.ruleSet !== "F") return setup;
+  const bar = bars[i];
+  if (setup.side === "long" && !(bar.close > bar.open)) return null;
+  if (setup.side === "short" && !(bar.close < bar.open)) return null;
+  return setup;
+}
+
+function stopFill(bar: Bar, side: "long" | "short", stop: number): number | null {
+  if (side === "long") {
+    if (bar.open <= stop) return bar.open;
+    if (bar.low <= stop) return stop;
+    return null;
+  }
+  if (bar.open >= stop) return bar.open;
+  if (bar.high >= stop) return stop;
+  return null;
+}
+
+function targetFill(bar: Bar, side: "long" | "short", target: number, entry: number): number | null {
+  if (side === "long") {
+    if (!(target > entry)) return null;
+    if (bar.open >= target) return bar.open;
+    if (bar.high >= target) return target;
+    return null;
+  }
+  if (!(target < entry)) return null;
+  if (bar.open <= target) return bar.open;
+  if (bar.low <= target) return target;
   return null;
 }
 
@@ -852,8 +938,33 @@ function manageTrade(
   entryIndex: number,
   j: number,
   atrJ: number,
+  entryAtr: number,
 ): { price: number; reason: string } | null {
   const bar = bars[j];
+  if (params.ruleSet === "F") {
+    const stopAtrK = Number.isFinite(params.stopAtrK) ? params.stopAtrK : 1.5;
+    const pad = stopAtrK * entryAtr;
+    const entry = bars[entryIndex].close;
+    if (setup.kind === "channel" && setup.channel) {
+      const { lower, upper } = channelBounds(setup.channel, j);
+      const stop = setup.side === "long" ? lower - pad : upper + pad;
+      const stopped = stopFill(bar, setup.side, stop);
+      if (stopped != null) return { price: stopped, reason: "碰到 ATR 停損" };
+      const mid = (lower + upper) / 2;
+      const targeted = targetFill(bar, setup.side, mid, entry);
+      if (targeted != null) return { price: targeted, reason: "碰到中線停利" };
+      return null;
+    }
+    const top = setup.boxTop ?? bar.close;
+    const bot = setup.boxBottom ?? bar.close;
+    const stop = setup.side === "long" ? bot - pad : top + pad;
+    const stopped = stopFill(bar, setup.side, stop);
+    if (stopped != null) return { price: stopped, reason: "碰到 ATR 停損" };
+    const mid = (top + bot) / 2;
+    const targeted = targetFill(bar, setup.side, mid, entry);
+    if (targeted != null) return { price: targeted, reason: "碰到框中點停利" };
+    return null;
+  }
   const br = params.breakM * atrJ;
   if (setup.kind === "channel" && setup.channel) {
     // Freeze the channel known at entry. The rail is a straight line, so its later price was already determined.
@@ -1110,7 +1221,7 @@ export function analyze(
       oneToOne: null,
       timeWave: null,
       summary: ["K 棒不足，還不能畫軌道。"],
-      stats: runStats(bars, mode, params, liveLast),
+      stats: runStats(bars, mode, params, liveLast, timeframe),
     };
   }
   const asOf = bars.length - 1;
@@ -1127,7 +1238,6 @@ export function analyze(
   ];
   if (snap.oneToOne) summary.push(snap.oneToOne);
   if (wave) summary.push(wave);
-  void timeframe;
   return {
     direction: snap.direction,
     state,
@@ -1141,6 +1251,6 @@ export function analyze(
     oneToOne: snap.oneToOne,
     timeWave: wave,
     summary,
-    stats: runStats(bars, mode, params, liveLast),
+    stats: runStats(bars, mode, params, liveLast, timeframe),
   };
 }

@@ -62,6 +62,8 @@ button { cursor: pointer; }
 .params input { width: 72px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
 .hint { color: var(--muted); font-size: 12px; }
 
+.rule-switch { margin: 8px 0; width: fit-content; max-width: 100%; }
+.rule-switch button { min-height: 44px; }
 .statgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .stat { background: var(--panel-2); border-radius: 8px; padding: 8px; }
 .stat b { display: block; font-size: 16px; margin-top: 2px; }
@@ -124,6 +126,8 @@ button { cursor: pointer; }
   .state b { font-size: 20px; }
   .chart-wrap { min-height: 52vh; height: 52vh; }
   .statgrid { grid-template-columns: 1fr; }
+  .rule-switch { width: 100%; }
+  .rule-switch button { flex: 1 1 auto; }
   .controls { gap: 8px; }
   .seg { flex: 0 1 auto; }
   .seg button { flex: 1 0 auto; }

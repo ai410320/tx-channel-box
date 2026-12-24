@@ -2,6 +2,7 @@ export type SessionKind = "day" | "night";
 export type Timeframe = "5m" | "60m" | "1d";
 export type EdgeMode = "wick" | "body";
 export type Direction = "up" | "down" | "range";
+export type RuleSet = "original" | "F";
 
 export interface Bar {
   /** Unix seconds of the bar start. */
@@ -75,6 +76,12 @@ export interface AnalysisParams {
   channelCount: number;
   parallelSteps: number;
   falseBreakBars: number;
+  /** original keeps the close-break stats. F is the win-rate variant. */
+  ruleSet: RuleSet;
+  /** F stop distance beyond the rail or box edge, in entry-bar ATR. */
+  stopAtrK: number;
+  /** F round-trip cost in index points. */
+  costPoints: number;
 }
 
 export interface SwingPoint {
@@ -144,10 +151,13 @@ export interface StatsResult {
   avgPnl: number | null;
   avgWin: number | null;
   avgLoss: number | null;
+  avgGross: number | null;
+  avgNet: number | null;
   maxDrawdown: number;
   openTrades: number;
   samples: TradeStat[];
   rules: string[];
+  ruleSet: RuleSet;
 }
 
 export type MarketStateLabel = "趨勢向上" | "趨勢向下" | "盤整";

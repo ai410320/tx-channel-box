@@ -14,6 +14,9 @@ export const DEFAULT_PARAMS: AnalysisParams = {
   channelCount: 3,
   parallelSteps: 2,
   falseBreakBars: 3,
+  ruleSet: "original",
+  stopAtrK: 1.5,
+  costPoints: 2,
 };
 
 export const PARAM_HELP: { key: keyof AnalysisParams; label: string; hint: string; step: number }[] = [

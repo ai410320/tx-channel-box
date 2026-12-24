@@ -5,7 +5,7 @@ import { CandleChart } from "@/components/CandleChart";
 import { analyze, overallState } from "@/lib/analysis";
 import { DEFAULT_PARAMS, PARAM_HELP } from "@/lib/defaults";
 import { formatTaipei, isSessionOpen, isTradingHours, taipeiParts } from "@/lib/time";
-import type { AnalysisParams, AnalysisResult, EdgeMode, MarketPayload, SessionKind, Timeframe } from "@/lib/types";
+import type { AnalysisParams, AnalysisResult, EdgeMode, MarketPayload, RuleSet, SessionKind, Timeframe } from "@/lib/types";
 
 const TIMEFRAMES: Timeframe[] = ["5m", "60m", "1d"];
 const TF_LABEL: Record<Timeframe, string> = { "5m": "5分", "60m": "60分", "1d": "日K" };
@@ -90,6 +90,14 @@ export function Terminal() {
   function updateParam(key: keyof AnalysisParams, value: number) {
     setParams((prev) => {
       const next = { ...prev, [key]: value };
+      localStorage.setItem(STORE, JSON.stringify(next));
+      return next;
+    });
+  }
+
+  function setRuleSet(ruleSet: RuleSet) {
+    setParams((prev) => {
+      const next = { ...prev, ruleSet };
       localStorage.setItem(STORE, JSON.stringify(next));
       return next;
     });
@@ -233,6 +241,11 @@ export function Terminal() {
           <section>
             <h2>簡單歷史統計</h2>
             <p className="hint">依目前週期、時段與參數，在已載入的歷史上重跑提示規則。這不是完整回測。</p>
+            <div className="seg rule-switch" role="group" aria-label="統計規則">
+              <button type="button" className={params.ruleSet !== "F" ? "on" : ""} onClick={() => setRuleSet("original")}>原始規則</button>
+              <button type="button" className={params.ruleSet === "F" ? "on" : ""} onClick={() => setRuleSet("F")}>F 勝率優先</button>
+            </div>
+            <p className="hint">目前統計規則：{params.ruleSet === "F" ? "F 勝率優先" : "原始規則"}。</p>
             {stats ? (
               <>
                 <div className="statgrid">
@@ -242,8 +255,18 @@ export function Terminal() {
                   <div className="stat">最大回撤<b>{stats.maxDrawdown.toFixed(1)} 點</b></div>
                   <div className="stat">平均獲利<b>{fmt(stats.avgWin)}</b></div>
                   <div className="stat">平均虧損<b>{fmt(stats.avgLoss)}</b></div>
+                  {stats.ruleSet === "F" ? (
+                    <>
+                      <div className="stat">平均毛損益<b>{fmt(stats.avgGross)}</b></div>
+                      <div className="stat">平均淨損益<b>{fmt(stats.avgNet)}</b></div>
+                    </>
+                  ) : null}
                 </div>
-                <p className="hint">未平倉 {stats.openTrades} 筆，不列入勝率。勝 {stats.wins}、敗 {stats.losses}。</p>
+                <p className="hint">
+                  {stats.ruleSet === "F"
+                    ? `勝 ${stats.wins}、敗 ${stats.losses}。淨損益已扣每筆 ${params.costPoints} 點。`
+                    : `未平倉 ${stats.openTrades} 筆，不列入勝率。勝 ${stats.wins}、敗 ${stats.losses}。`}
+                </p>
                 <ul>{stats.rules.map((r) => <li key={r}>{r}</li>)}</ul>
               </>
             ) : null}

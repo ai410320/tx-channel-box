@@ -40,6 +40,47 @@ test("ATR at each bar ignores later bars", () => {
   assert.equal(a[19], b[19]);
 });
 
+test("F stats flatten, charge cost, and stay on the entry trade date", () => {
+  const bars: Bar[] = [];
+  let px = 20000;
+  for (let day = 0; day < 10; day++) {
+    const tradeDate = `2026-11-${String(day + 1).padStart(2, "0")}`;
+    for (let i = 0; i < 36; i++) {
+      const phase = i % 12;
+      const step = phase < 6 ? 4 : phase < 9 ? -3 : 9;
+      const open = px;
+      px += step;
+      bars.push({
+        time: 1_700_000_000 + (day * 36 + i) * 300,
+        tradeDate,
+        session: "day",
+        contract: "202612",
+        open,
+        high: Math.max(open, px) + 6,
+        low: Math.min(open, px) - 6,
+        close: px,
+        volume: 10,
+      });
+    }
+  }
+  const original = analyze(bars, "wick", DEFAULT_PARAMS, "5m", false);
+  const faded = analyze(bars, "wick", { ...DEFAULT_PARAMS, ruleSet: "F" }, "5m", false);
+  assert.equal(original.stats.ruleSet, "original");
+  assert.equal(DEFAULT_PARAMS.ruleSet, "original");
+  assert.equal(faded.stats.ruleSet, "F");
+  assert.ok(faded.stats.trades > 0);
+  assert.ok(faded.stats.rules.some((rule) => rule.includes("F 勝率優先")));
+  assert.ok(faded.stats.avgGross != null && faded.stats.avgNet != null);
+  assert.equal(Number((faded.stats.avgGross - DEFAULT_PARAMS.costPoints).toFixed(6)), Number(faded.stats.avgNet.toFixed(6)));
+  for (const trade of faded.stats.samples) {
+    assert.equal(bars[trade.exitIndex].tradeDate, bars[trade.entryIndex].tradeDate);
+    assert.ok(["收盤前平倉", "碰到 ATR 停損", "碰到中線停利", "碰到框中點停利", "資料結束平倉"].includes(trade.reason));
+    const signal = bars[trade.entryIndex];
+    if (trade.side === "long") assert.ok(signal.close > signal.open);
+    else assert.ok(signal.close < signal.open);
+  }
+});
+
 test("analysis returns channels or an explicit short-history message", () => {
   const bars: Bar[] = [];
   let px = 18000;
