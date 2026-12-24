@@ -280,6 +280,9 @@ function drawChannel(
   const last = n - 1;
   const from = channel.i1;
   const to = last + 4;
+  const lastX = xOf(last);
+  const prevX = last > 0 ? xOf(last - 1) : null;
+  const barSpacing = lastX != null && prevX != null && lastX !== prevX ? lastX - prevX : 8;
   const drawLine = (offset: number, dash: number[], alpha: number, width: number) => {
     ctx.strokeStyle = `${color}${alpha})`;
     ctx.lineWidth = width;
@@ -287,11 +290,10 @@ function drawChannel(
     ctx.beginPath();
     let started = false;
     for (let i = from; i <= to; i++) {
-      const price = railPrice(channel, Math.min(i, last)) + offset;
-      const x = xOf(Math.min(i, last));
+      const price = railPrice(channel, i) + offset;
       const y = yOf(price);
-      if (x == null || y == null) continue;
-      const xx = i > last ? (xOf(last) ?? x) + (i - last) * 8 : x;
+      const xx = i <= last ? xOf(i) : lastX == null ? null : lastX + (i - last) * barSpacing;
+      if (xx == null || y == null) continue;
       if (!started) {
         ctx.moveTo(xx, y);
         started = true;
