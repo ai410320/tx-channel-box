@@ -5,6 +5,7 @@ import { CandleChart } from "@/components/CandleChart";
 import { analyze, overallState } from "@/lib/analysis";
 import { buildAlerts, CONTRACT_LABEL, markProfit, unrealizedNtd, type ContractKind, type HeldLong } from "@/lib/alerts";
 import { DEFAULT_PARAMS, PARAM_HELP } from "@/lib/defaults";
+import { isFallbackNotice } from "@/lib/fallback";
 import { formatTaipei, isSessionOpen, isTradingHours, taipeiParts } from "@/lib/time";
 import type { AnalysisParams, AnalysisResult, EdgeMode, MarketPayload, MarketSession, RuleSet, Timeframe } from "@/lib/types";
 
@@ -187,6 +188,7 @@ export function Terminal() {
   const stats = analysis?.stats;
   const gap = payload?.gap;
   const night = payload?.night;
+  const fallbackWarning = payload?.warnings?.find((warning) => isFallbackNotice(warning));
 
   return (
     <div className="app">
@@ -229,6 +231,7 @@ export function Terminal() {
             {stale ? <strong className="stale">資料可能延遲</strong> : <em>{sessionStatus(session)}</em>}
           </div>
         </div>
+        {fallbackWarning ? <div className="alert warn" role="status">{fallbackWarning}</div> : null}
         <div className="alerts" aria-live="polite">
           {alerts.length ? alerts.map((alert) => (
             <div key={alert.id} className={`alert ${alert.level}`}>{alert.text}</div>

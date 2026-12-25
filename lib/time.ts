@@ -65,10 +65,10 @@ export function sessionOfMinute(hhmmss: string): "day" | "night" | null {
 export function isSessionOpen(session: "day" | "night", date = new Date()): boolean {
   const p = taipeiParts(date);
   const hm = p.hour * 100 + p.minute;
-  if (session === "day") return p.weekday >= 1 && p.weekday <= 5 && hm >= 845 && hm <= 1345;
-  // Friday night runs into Saturday 05:00. Sunday has no night session.
-  if (hm >= 1500) return p.weekday >= 1 && p.weekday <= 5;
-  if (hm < 500) return p.weekday >= 2 && p.weekday <= 6;
+  if (session === "day") return isTradingDay(p.ymd) && hm >= 845 && hm <= 1345;
+  // Friday night runs into Saturday 05:00. A holiday evening has no night session.
+  if (hm >= 1500) return isTradingDay(p.ymd);
+  if (hm < 500) return isTradingDay(addDays(p.ymd, -1));
   return false;
 }
 

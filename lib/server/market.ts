@@ -7,7 +7,9 @@ import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import { Unzip, UnzipInflate } from "fflate";
 import { aggregate, fullDailyBars, mergeChronological } from "../bars";
+import { fallbackNotice } from "../fallback";
 import { addDays, monthCode, nightBarCalendarDate, nightEveningDate, nightTradeDate, previousTradingDay, taipeiParts, taipeiUnix } from "../time";
+import { loadSnapshot } from "./snapshot";
 import type {
   Bar,
   GapInfo,
@@ -30,6 +32,8 @@ const TICK_ZIP = "https://www.taifex.com.tw/file/taifex/Dailydownload/Dailydownl
 const DAILY_CSV = "https://www.taifex.com.tw/cht/3/futDataDown";
 const MIS_QUOTE = "https://mis.taifex.com.tw/futures/api/getQuoteList";
 const MIS_CHART = "https://mis.taifex.com.tw/futures/api/getChartData1M";
+const OPENAPI_DAILY = "https://openapi.taifex.com.tw/v1/DailyMarketReportFut";
+const FETCH_TIMEOUT_MS = 20_000;
 
 interface DailyRow {
   date: string;
@@ -64,6 +68,8 @@ interface Dataset {
   liveNight: MinuteBar[];
   liveContract: string;
   warnings: string[];
+  fallback: boolean;
+  savedThrough: string;
 }
 
 interface CacheState {
@@ -75,7 +81,10 @@ interface CacheState {
   misCookie?: { at: number; value: string };
   misChain: Promise<void>;
   dataset?: Dataset;
+  lastGood?: Dataset;
   inflight?: Promise<Dataset>;
+  dailyFallback?: boolean;
+  dailySavedThrough?: string;
 }
 
 interface QuoteSnap {
@@ -105,6 +114,7 @@ async function fetchText(url: string, init?: RequestInit): Promise<Response> {
     ...init,
     headers: { "User-Agent": UA, ...(init?.headers ?? {}) },
     cache: "no-store",
+    signal: init?.signal ?? AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`下載失敗 ${res.status} ${url}`);
   return res;
@@ -173,20 +183,18 @@ async function fetchDailyChunk(start: string, end: string): Promise<DailyRow[]> 
   return parseDailyCsv(text);
 }
 
-async function loadDailyRows(): Promise<DailyRow[]> {
-  const c = cache();
-  if (c.daily && Date.now() - c.daily.at < 10 * 60 * 1000) return c.daily.rows;
-  const end = taipeiParts().ymd;
-  const disk = join(CACHE_DIR, "daily-rows.json");
-  try {
-    const cached = JSON.parse(await readFile(disk, "utf8")) as { savedOn: string; rows: DailyRow[] };
-    if (cached.savedOn === end && cached.rows.length > 100) {
-      c.daily = { at: Date.now(), rows: cached.rows };
-      return cached.rows;
-    }
-  } catch {
-    /* first load, or the cache file is missing */
-  }
+function mergeDailyRows(base: DailyRow[], extra: DailyRow[]): DailyRow[] {
+  const map = new Map<string, DailyRow>();
+  for (const row of base) map.set(`${row.date}|${row.month}|${row.session}`, row);
+  for (const row of extra) map.set(`${row.date}|${row.month}|${row.session}`, row);
+  return [...map.values()];
+}
+
+function lastDailyDate(rows: DailyRow[]): string {
+  return rows.reduce((latest, row) => (row.date > latest ? row.date : latest), "");
+}
+
+async function downloadDailyCsv(end: string): Promise<DailyRow[]> {
   const start = end < DAILY_HISTORY_START ? addDays(end, -200) : DAILY_HISTORY_START;
   const chunks: Array<{ start: string; end: string }> = [];
   let cursor = start;
@@ -202,10 +210,91 @@ async function loadDailyRows(): Promise<DailyRow[]> {
     for (const part of parts) rows.push(...part);
     await yieldLoop();
   }
-  c.daily = { at: Date.now(), rows };
-  await mkdir(CACHE_DIR, { recursive: true });
-  await writeFile(disk, JSON.stringify({ savedOn: end, rows }));
+  if (rows.length < 100) throw new Error("期交所每日行情沒有回傳足夠的資料");
   return rows;
+}
+
+async function fetchOpenApiDaily(): Promise<DailyRow[]> {
+  const res = await fetchText(OPENAPI_DAILY, { headers: { Accept: "application/json" } });
+  const data = (await res.json()) as Array<Record<string, string>>;
+  if (!Array.isArray(data)) throw new Error("期交所 OpenAPI 沒有回傳每日行情");
+  const out: DailyRow[] = [];
+  for (const item of data) {
+    if (item.Contract !== "TX") continue;
+    const month = item["ContractMonth(Week)"] || "";
+    if (!/^\d{6}$/.test(month)) continue;
+    const session: SessionKind | null = item.TradingSession === "一般" ? "day" : item.TradingSession === "盤後" ? "night" : null;
+    if (!session) continue;
+    const dateRaw = item.Date || "";
+    if (!/^\d{8}$/.test(dateRaw)) continue;
+    const open = Number(item.Open);
+    const high = Number(item.High);
+    const low = Number(item.Low);
+    const close = Number(item.Last);
+    const volume = Number(item.Volume);
+    if (![open, high, low, close].every((n) => Number.isFinite(n) && n > 0)) continue;
+    out.push({
+      date: `${dateRaw.slice(0, 4)}-${dateRaw.slice(4, 6)}-${dateRaw.slice(6, 8)}`,
+      month,
+      session,
+      open,
+      high,
+      low,
+      close,
+      volume: Number.isFinite(volume) ? volume : 0,
+    });
+  }
+  return out;
+}
+
+async function loadDailyRows(): Promise<{ rows: DailyRow[]; fallback: boolean; savedThrough: string }> {
+  const c = cache();
+  if (c.daily && Date.now() - c.daily.at < 10 * 60 * 1000) {
+    return { rows: c.daily.rows, fallback: !!c.dailyFallback, savedThrough: c.dailySavedThrough || lastDailyDate(c.daily.rows) };
+  }
+  const end = taipeiParts().ymd;
+  const disk = join(CACHE_DIR, "daily-rows.json");
+  let diskRows: DailyRow[] | null = null;
+  let diskSavedOn = "";
+  try {
+    const cached = JSON.parse(await readFile(disk, "utf8")) as { savedOn: string; rows: DailyRow[] };
+    if (cached.rows.length > 100) {
+      diskRows = cached.rows;
+      diskSavedOn = cached.savedOn;
+    }
+    if (cached.savedOn === end && cached.rows.length > 100) {
+      c.daily = { at: Date.now(), rows: cached.rows };
+      c.dailyFallback = false;
+      c.dailySavedThrough = lastDailyDate(cached.rows);
+      return { rows: cached.rows, fallback: false, savedThrough: c.dailySavedThrough };
+    }
+  } catch {
+    /* first load, or the cache file is missing */
+  }
+  try {
+    const rows = await downloadDailyCsv(end);
+    c.daily = { at: Date.now(), rows };
+    c.dailyFallback = false;
+    c.dailySavedThrough = lastDailyDate(rows);
+    await mkdir(CACHE_DIR, { recursive: true });
+    await writeFile(disk, JSON.stringify({ savedOn: end, rows }));
+    return { rows, fallback: false, savedThrough: c.dailySavedThrough };
+  } catch {
+    const snapshot = loadSnapshot();
+    let rows = diskRows ?? snapshot?.dailyRows ?? [];
+    try {
+      const open = await fetchOpenApiDaily();
+      if (open.length) rows = mergeDailyRows(rows, open);
+    } catch {
+      /* OpenAPI is an alternate daily source. Saved rows still stand if it fails. */
+    }
+    if (rows.length < 100) throw new Error("下載失敗，也沒有存檔資料");
+    const savedThrough = snapshot?.savedThrough || diskSavedOn || lastDailyDate(rows);
+    c.daily = { at: Date.now(), rows };
+    c.dailyFallback = true;
+    c.dailySavedThrough = savedThrough;
+    return { rows, fallback: true, savedThrough };
+  }
 }
 
 function pickContracts(rows: DailyRow[]): { byDate: Record<string, string>; rolls: string[] } {
@@ -344,7 +433,7 @@ async function parseTickFile(path: string, tradeDate: string, month: string): Pr
 
 async function downloadZip(tradeDate: string, dest: string): Promise<void> {
   const stamp = tradeDate.replaceAll("-", "_");
-  const res = await fetch(`${TICK_ZIP}${stamp}.zip`, { headers: { "User-Agent": UA }, cache: "no-store" });
+  const res = await fetch(`${TICK_ZIP}${stamp}.zip`, { headers: { "User-Agent": UA }, cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
   if (!res.ok || !res.body) throw new Error(`逐筆檔不存在 ${tradeDate}`);
   await pipeline(Readable.fromWeb(res.body as import("stream/web").ReadableStream), createWriteStream(dest));
 }
@@ -470,6 +559,14 @@ async function loadDayBars(tradeDate: string, month: string): Promise<DayBars> {
     c.days.set(key, bars);
     c.dayLoadedAt.set(key, Date.now());
     return bars;
+  } catch (err) {
+    const saved = loadSnapshot()?.days[tradeDate];
+    if (saved && (saved.day5.length || saved.night5.length)) {
+      c.days.set(key, saved);
+      c.dayLoadedAt.set(key, Date.now());
+      return saved;
+    }
+    throw err;
   } finally {
     await removeQuiet(zipPath);
     await removeQuiet(csvPath);
@@ -524,7 +621,9 @@ async function refreshMisCookie(): Promise<string> {
     },
     cache: "no-store",
     redirect: "follow",
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
+  if (!res.ok) throw new Error(`下載失敗 ${res.status} ${MIS_HOME}`);
   const cookies = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
   const value = cookies.map((item) => item.split(";")[0]).filter(Boolean).join("; ");
   c.misCookie = { at: Date.now(), value };
@@ -542,6 +641,7 @@ async function misPost(url: string, body: unknown): Promise<Response> {
           headers: misHeaders(cookie),
           body: JSON.stringify(body),
           cache: "no-store",
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
         if (res.ok) return res;
         last = String(res.status);
@@ -838,6 +938,49 @@ export async function loadMarket(session: MarketSession, timeframe: Timeframe): 
   return payloadFrom(dataset, session, timeframe);
 }
 
+function mergeBarSeries(primary: Bar[], extra: Bar[]): Bar[] {
+  const map = new Map<string, Bar>();
+  for (const bar of extra) map.set(`${bar.session}|${bar.tradeDate}|${bar.time}`, bar);
+  for (const bar of primary) map.set(`${bar.session}|${bar.tradeDate}|${bar.time}`, bar);
+  return [...map.values()].sort((a, b) => a.time - b.time);
+}
+
+function snapshotDataset(): Dataset | null {
+  const snapshot = loadSnapshot();
+  if (!snapshot) return null;
+  const picked = pickContracts(snapshot.dailyRows);
+  const day5: Bar[] = [];
+  const day60: Bar[] = [];
+  const night5: Bar[] = [];
+  const night60: Bar[] = [];
+  for (const date of Object.keys(snapshot.days).sort()) {
+    const day = snapshot.days[date];
+    day5.push(...day.day5);
+    day60.push(...day.day60);
+    night5.push(...day.night5);
+    night60.push(...day.night60);
+  }
+  const dayDaily = dailyBarsFromRows(snapshot.dailyRows, picked.byDate, "day");
+  const nightDaily = dailyBarsFromRows(snapshot.dailyRows, picked.byDate, "night");
+  return {
+    at: Date.now(),
+    byDate: picked.byDate,
+    rolls: picked.rolls,
+    dayDaily,
+    nightDaily,
+    day5: sortBars(day5),
+    day60: sortBars(day60),
+    night5: sortBars(night5),
+    night60: sortBars(night60),
+    liveDay: [],
+    liveNight: [],
+    liveContract: "",
+    warnings: [],
+    fallback: true,
+    savedThrough: snapshot.savedThrough,
+  };
+}
+
 async function ensureDataset(): Promise<Dataset> {
   const c = cache();
   if (c.dataset && Date.now() - c.dataset.at < DATASET_TTL_MS) return c.dataset;
@@ -845,7 +988,16 @@ async function ensureDataset(): Promise<Dataset> {
     c.inflight = buildDataset()
       .then((dataset) => {
         c.dataset = dataset;
+        c.lastGood = dataset;
         return dataset;
+      })
+      .catch((err: unknown) => {
+        const saved = c.lastGood ?? snapshotDataset();
+        if (!saved) throw err;
+        const kept = { ...saved, at: Date.now(), fallback: true, warnings: [...saved.warnings] };
+        c.dataset = kept;
+        c.lastGood = kept;
+        return kept;
       })
       .finally(() => {
         c.inflight = undefined;
@@ -856,9 +1008,18 @@ async function ensureDataset(): Promise<Dataset> {
 
 async function buildDataset(): Promise<Dataset> {
   const warnings: string[] = [];
-  const dailyRows = await loadDailyRows();
+  const daily = await loadDailyRows();
+  const dailyRows = daily.rows;
+  let fallback = daily.fallback;
+  const savedThrough = daily.savedThrough || loadSnapshot()?.savedThrough || lastDailyDate(dailyRows);
   const picked = pickContracts(dailyRows);
-  const tickDates = await listTickDates();
+  let tickDates: string[] = [];
+  try {
+    tickDates = await listTickDates();
+  } catch {
+    fallback = true;
+    tickDates = Object.keys(loadSnapshot()?.days ?? {}).sort();
+  }
   const latestContract = Object.keys(picked.byDate).sort().at(-1);
   const fallbackContract = latestContract ? picked.byDate[latestContract] : "";
   const live = await loadLive(taipeiParts().ymd, fallbackContract).catch((err: unknown) => {
@@ -886,6 +1047,7 @@ async function buildDataset(): Promise<Dataset> {
     if (!month) continue;
     try {
       const day = await loadDayBars(date, month);
+      if (loadSnapshot()?.days[date] === day) fallback = true;
       if (day.day5.length) haveDates.add(`${date}|day`);
       if (day.night5.length) haveDates.add(`${date}|night`);
       day5.push(...day.day5);
@@ -893,6 +1055,7 @@ async function buildDataset(): Promise<Dataset> {
       night5.push(...day.night5);
       night60.push(...day.night60);
     } catch {
+      fallback = true;
       warnings.push(`${date} 逐筆資料讀取失敗`);
     }
     await yieldLoop();
@@ -936,6 +1099,16 @@ async function buildDataset(): Promise<Dataset> {
       night60.push(...aggregate(live.night, "60m", "night"));
       liveNight = true;
     }
+  }
+
+  const previous = cache().lastGood;
+  if (previous) {
+    day5.splice(0, day5.length, ...mergeBarSeries(day5, previous.day5));
+    day60.splice(0, day60.length, ...mergeBarSeries(day60, previous.day60));
+    night5.splice(0, night5.length, ...mergeBarSeries(night5, previous.night5));
+    night60.splice(0, night60.length, ...mergeBarSeries(night60, previous.night60));
+    if (!live && previous.liveDay.length) liveDay = true;
+    if (!live && previous.liveNight.length) liveNight = true;
   }
 
   const dayDaily = dailyBarsFromRows(dailyRows, picked.byDate, "day");
@@ -994,11 +1167,20 @@ async function buildDataset(): Promise<Dataset> {
     day60: sortBars(day60),
     night5: sortBars(night5),
     night60: sortBars(night60),
-    liveDay: liveDay ? live?.day ?? [] : [],
-    liveNight: liveNight ? live?.night ?? [] : [],
-    liveContract: live?.contract ?? "",
+    liveDay: liveDay ? (live?.day.length ? live.day : previous?.liveDay ?? []) : [],
+    liveNight: liveNight ? (live?.night.length ? live.night : previous?.liveNight ?? []) : [],
+    liveContract: live?.contract || previous?.liveContract || "",
     warnings: keptWarnings,
+    fallback,
+    savedThrough,
   };
+}
+
+function lastBarStamp(bar: Bar): string {
+  const parts = taipeiParts(new Date(bar.time * 1000));
+  const clock = `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`;
+  if (parts.ymd === bar.tradeDate) return `${parts.ymd} ${clock}`;
+  return `${parts.ymd} ${clock}，交易日 ${bar.tradeDate}`;
 }
 
 function payloadFrom(dataset: Dataset, session: MarketSession, timeframe: Timeframe): MarketPayload {
@@ -1026,6 +1208,11 @@ function payloadFrom(dataset: Dataset, session: MarketSession, timeframe: Timefr
   const night = session === "day" ? nightReference(dataset.nightDaily, dataset.dayDaily) : null;
   const gap = session === "day" ? gapInfo(dataset.dayDaily, night) : null;
   const contract = bars.at(-1)?.contract || dataset.liveContract;
+  if (dataset.fallback) {
+    const last = bars.at(-1);
+    const stamp = last ? lastBarStamp(last) : dataset.savedThrough;
+    warnings.unshift(fallbackNotice(dataset.savedThrough || last?.tradeDate || "", stamp));
+  }
 
   return {
     session,
