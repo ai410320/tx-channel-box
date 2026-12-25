@@ -13,6 +13,7 @@ import {
   type SignalLight,
 } from "../positioning";
 import { isTradingDay, nextTradingDay, taipeiParts } from "../time";
+import { loadSnapshot } from "./snapshot";
 
 const OPENAPI = "https://openapi.taifex.com.tw/v1";
 const UA = "Mozilla/5.0 (compatible; TXChannelBox/1.0; research)";
@@ -62,6 +63,8 @@ export interface PositioningPayload {
   nightStale: boolean;
   nightNote: string;
   nightHistory: NightRow[];
+  closes: { date: string; close: number }[];
+  nightVolumes: { date: string; volume: number }[];
   warnings: string[];
 }
 
@@ -308,6 +311,45 @@ function mergeNight(seed: NightRow[], extra: NightRow[] | undefined): NightRow[]
   return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
+function withoutStrikes(day: PositioningDay): PositioningDay {
+  if (!day.strikes) return day;
+  const { strikes: _strikes, ...rest } = day;
+  return rest;
+}
+
+function priceContext(nightRows: NightRow[], live: PositioningDay | null): {
+  closes: { date: string; close: number }[];
+  nightVolumes: { date: string; volume: number }[];
+} {
+  const closes = new Map<string, number>();
+  const volumes = new Map<string, number>();
+  const snapshot = loadSnapshot();
+  if (snapshot) {
+    const bestDay = new Map<string, { volume: number; close: number }>();
+    const bestNight = new Map<string, number>();
+    for (const row of snapshot.dailyRows) {
+      if (row.session === "day") {
+        const prev = bestDay.get(row.date);
+        if (!prev || row.volume > prev.volume) bestDay.set(row.date, { volume: row.volume, close: row.close });
+      } else if (row.session === "night") {
+        const prev = bestNight.get(row.date) ?? -1;
+        if (row.volume > prev) bestNight.set(row.date, row.volume);
+      }
+    }
+    for (const [date, row] of bestDay) closes.set(date, row.close);
+    for (const [date, volume] of bestNight) volumes.set(date, volume);
+  }
+  for (const row of nightRows) {
+    if (row.dayClose != null) closes.set(row.date, row.dayClose);
+  }
+  const quote = live?.night?.find((item) => item.contract === "TX");
+  if (live?.date && quote?.volume != null) volumes.set(live.date, quote.volume);
+  return {
+    closes: [...closes.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, close]) => ({ date, close })),
+    nightVolumes: [...volumes.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, volume]) => ({ date, volume })),
+  };
+}
+
 export async function loadPositioning(): Promise<PositioningPayload> {
   if (payloadCache && Date.now() - payloadCache.at < 10 * 60 * 1000) return payloadCache.payload;
   const seed = loadSeed();
@@ -317,8 +359,10 @@ export async function loadPositioning(): Promise<PositioningPayload> {
   const warnings: string[] = [];
   let stale = false;
   let source = `存檔 ${seed.through}`;
+  let liveDay: PositioningDay | null = null;
   try {
     const live = await fetchLiveDay();
+    liveDay = live.day;
     days = mergeDays(days, [live.day]);
     warnings.push(...live.warnings);
     source = `期交所 OpenAPI ${live.day.date}`;
@@ -334,6 +378,7 @@ export async function loadPositioning(): Promise<PositioningPayload> {
     warnings.push(`夜盤法人交易只到 ${nightAsOf ?? "尚無資料"}。官網夜盤頁目前讀不到，沒有補估。`);
   }
   const sessionDate = sessionDateFor();
+  const prices = priceContext(nightRows, liveDay);
   const payload: PositioningPayload = {
     asOf: latest.date,
     sessionDate,
@@ -341,13 +386,15 @@ export async function loadPositioning(): Promise<PositioningPayload> {
     source,
     signals: buildSignals(days, sessionDate),
     disclaimer: "樣本小，燈號只供參考，不是投資建議，也不改變進出場規則。",
-    latest,
-    previous: days.at(-2) ?? null,
-    history: days.slice(-40),
+    latest: withoutStrikes(latest),
+    previous: days.at(-2) ? withoutStrikes(days.at(-2)!) : null,
+    history: days.map(withoutStrikes),
     nightAsOf,
     nightStale,
     nightNote: "期交所的法人與散戶未平倉只在日盤收盤後公布一次，而且含夜盤，沒有拆成日盤與夜盤。夜盤另外公布三大法人交易口數，但不公布夜盤未平倉，所以散戶多空比只能看日盤收盤後的數字。夜盤法人交易來自已存下的公開整理；讀不到新資料時，顯示最後一天與日期。",
-    nightHistory: nightRows.slice(-40),
+    nightHistory: nightRows,
+    closes: prices.closes,
+    nightVolumes: prices.nightVolumes,
     warnings,
   };
   payloadCache = { at: Date.now(), payload };

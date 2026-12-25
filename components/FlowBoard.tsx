@@ -1,20 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { FlowChart, type FlowSeries } from "@/components/FlowChart";
+import { foreignNightEq, mtxRetailRatio, nightChange, points, sliceRange, tmfRetailRatio, type FlowRange, type NightFlowRow } from "@/lib/flowCharts";
 import { foreignEquivalent, retailRatio, type PositioningDay } from "@/lib/positioning";
-
-interface NightRow {
-  date: string;
-  nightEvening: string;
-  nightForeignTx: number;
-  nightForeignMtx: number;
-  nightForeignTmf: number;
-  nightTrustEq: number;
-  nightDealerEq: number;
-  nightClose: number | null;
-  prevDayClose: number | null;
-  dayForeignEq: number;
-}
 
 interface Payload {
   asOf: string;
@@ -24,10 +13,18 @@ interface Payload {
   nightAsOf: string | null;
   nightStale: boolean;
   nightNote: string;
-  nightHistory: NightRow[];
+  nightHistory: NightFlowRow[];
+  closes: { date: string; close: number }[];
+  nightVolumes: { date: string; volume: number }[];
   warnings: string[];
   disclaimer: string;
 }
+
+const RANGES: { id: FlowRange; label: string }[] = [
+  { id: 20, label: "20日" },
+  { id: 60, label: "60日" },
+  { id: "all", label: "全部" },
+];
 
 function n(value: number | null | undefined, digits = 0): string {
   if (value == null || !Number.isFinite(value)) return "—";
@@ -40,9 +37,15 @@ function chg(latest: number | null | undefined, previous: number | null | undefi
   return `${delta > 0 ? "+" : ""}${n(delta)}`;
 }
 
+function inWindow<T extends { date: string }>(rows: T[], from: string | undefined, to: string | undefined): T[] {
+  if (!from || !to) return rows;
+  return rows.filter((row) => row.date >= from && row.date <= to);
+}
+
 export function FlowBoard() {
   const [data, setData] = useState<Payload | null>(null);
   const [error, setError] = useState("");
+  const [range, setRange] = useState<FlowRange>(60);
   useEffect(() => {
     fetch("/api/positioning", { cache: "no-store" })
       .then(async (res) => {
@@ -56,8 +59,62 @@ export function FlowBoard() {
   const latest = data?.latest;
   const prev = data?.previous;
   const night = data?.nightHistory.at(-1);
-  const nightChange = night?.nightClose != null && night.prevDayClose != null ? night.nightClose - night.prevDayClose : null;
+  const nightMove = night ? nightChange(night) : null;
   const quote = latest?.night?.find((row) => row.contract === "TX");
+
+  const view = useMemo(() => {
+    if (!data) return null;
+    const history = sliceRange(data.history, range);
+    const from = history[0]?.date;
+    const to = history.at(-1)?.date;
+    const nightRows = inWindow(data.nightHistory, from, to);
+    const closes = inWindow(data.closes ?? [], from, to);
+    const volumes = inWindow(data.nightVolumes ?? [], from, to);
+    const price: FlowSeries = { name: "台指收盤", color: "#93a4b3", axis: "right", dashed: true, data: points(closes, (row) => row.close) };
+    return {
+      history,
+      nightRows,
+      price,
+      volumes,
+      foreignOi: [
+        { name: "外資淨部位", color: "#e0b15a", data: points(history, (row) => row.foreignEq) },
+        price,
+      ] as FlowSeries[],
+      foreignTrade: [
+        { name: "日盤外資等值", color: "#e0b15a", data: points(nightRows, (row) => row.dayForeignEq) },
+        { name: "夜盤外資等值", color: "#7eb6ff", data: points(nightRows, (row) => foreignNightEq(row)) },
+        price,
+      ] as FlowSeries[],
+      optionsBias: [
+        { name: "偏多", color: "#e0b15a", data: points(history, (row) => row.bias) },
+        price,
+      ] as FlowSeries[],
+      pcr: [
+        { name: "PCR", color: "#c792ea", data: points(history, (row) => row.pcrOi) },
+        price,
+      ] as FlowSeries[],
+      nightInstitutions: [
+        { name: "外資", color: "#e0b15a", data: points(nightRows, (row) => foreignNightEq(row)) },
+        { name: "投信", color: "#c792ea", data: points(nightRows, (row) => row.nightTrustEq) },
+        { name: "自營", color: "#3dbe8c", data: points(nightRows, (row) => row.nightDealerEq) },
+      ] as FlowSeries[],
+      retail: [
+        { name: "小台", color: "#e0b15a", data: points(history, (row) => mtxRetailRatio(row)) },
+        { name: "微台", color: "#7eb6ff", data: points(history, (row) => tmfRetailRatio(row)) },
+        price,
+      ] as FlowSeries[],
+      nightClose: [
+        { name: "夜盤收盤", color: "#7eb6ff", data: points(nightRows, (row) => row.nightClose) },
+        price,
+      ] as FlowSeries[],
+      nightMove: [
+        { name: "夜盤漲跌", color: "#e0b15a", data: points(nightRows, (row) => nightChange(row)) },
+      ] as FlowSeries[],
+      nightVolume: [
+        { name: "夜盤成交量", color: "#7eb6ff", data: points(volumes, (row) => row.volume) },
+      ] as FlowSeries[],
+    };
+  }, [data, range]);
 
   return (
     <main className="flow">
@@ -65,11 +122,46 @@ export function FlowBoard() {
       <h1>法人與散戶動向</h1>
       {error ? <p className="error">{error}</p> : null}
       {!data && !error ? <p>讀取中</p> : null}
-      {data && latest ? (
+      {data && latest && view ? (
         <>
           <p className="hint">未平倉資料日 {data.asOf}。含夜盤、日盤收盤後公布。</p>
           <p className="flow-note">{data.nightNote}</p>
           {data.warnings.map((warning) => <p key={warning} className="alert warn">{warning}</p>)}
+
+          <div className="flow-range" role="group" aria-label="圖表區間">
+            {RANGES.map((item) => (
+              <button key={String(item.id)} className={range === item.id ? "on" : ""} onClick={() => setRange(item.id)}>{item.label}</button>
+            ))}
+          </div>
+
+          <section>
+            <h2>外資期貨</h2>
+            <FlowChart title="外資期貨淨未平倉（大小台）" series={view.foreignOi} note="未平倉含夜盤，日盤收盤後公布。右軸是台指期日盤收盤。" />
+            <FlowChart title="外資期貨交易淨額：日盤與夜盤" series={view.foreignTrade} note="日盤與夜盤是交易淨口數，不是未平倉。夜盤外資等值 = 大台 + 小台/4 + 微台/20。這組目前只有已存下的夜盤交易日。" />
+          </section>
+
+          <section>
+            <h2>外資選擇權</h2>
+            <FlowChart title="外資選擇權偏多（千元）" series={view.optionsBias} note="買權淨額減賣權淨額。右軸是台指期日盤收盤。" />
+            <FlowChart title="Put/Call 未平倉比" series={view.pcr} note="PCR 只有較近的存檔日。右軸是台指期日盤收盤。" />
+          </section>
+
+          <section>
+            <h2>法人夜盤交易</h2>
+            <FlowChart title="夜盤三大法人交易等值" series={view.nightInstitutions} note="投信與自營的日盤交易歷史還沒有逐日存檔，所以這裡只畫夜盤。" />
+          </section>
+
+          <section>
+            <h2>散戶指標</h2>
+            <FlowChart title="散戶多空比" series={view.retail} note="多空比 = 散戶多方未平倉 / 散戶空方未平倉。只有日盤收盤後。右軸是台指期日盤收盤。" />
+          </section>
+
+          <section>
+            <h2>夜盤</h2>
+            <FlowChart title="夜盤收盤" series={view.nightClose} note="右軸是台指期日盤收盤。" />
+            <FlowChart title="夜盤漲跌" series={view.nightMove} note="夜盤漲跌 = 夜盤收盤減前一日盤收盤。" />
+            <FlowChart title="夜盤近月成交量" series={view.nightVolume} note="成交量取當日夜盤成交量最大的台指期契約。" />
+          </section>
 
           <section>
             <h2>未平倉（含夜盤、日盤收盤後公布）</h2>
@@ -129,39 +221,44 @@ export function FlowBoard() {
                 </article>
                 <article className="flow-card">
                   <b>夜盤價格</b>
-                  <span>夜盤收盤 {n(night.nightClose)}　漲跌 {nightChange == null ? "—" : `${nightChange > 0 ? "+" : ""}${nightChange}`}</span>
+                  <span>夜盤收盤 {n(night.nightClose)}　漲跌 {nightMove == null ? "—" : `${nightMove > 0 ? "+" : ""}${nightMove}`}</span>
                   <span>近月夜盤成交量 {n(quote?.volume)}　開收 {quote?.change == null ? "—" : `${quote.change > 0 ? "+" : ""}${quote.change}`}</span>
                 </article>
               </div>
             ) : <p>還沒有夜盤法人交易存檔。</p>}
           </section>
 
-          <section>
-            <h2>近 40 日</h2>
+          <details className="flow-table" open>
+            <summary>數字表（{range === "all" ? "全部" : `${range}日`}）</summary>
             <div className="flow-scroll">
               <table>
                 <thead>
-                  <tr><th>日期</th><th>外資等值</th><th>選擇權偏多</th><th>小台散戶比</th><th>夜盤外資大台</th><th>夜盤漲跌</th></tr>
+                  <tr><th>日期</th><th>外資等值</th><th>選擇權偏多</th><th>小台散戶比</th><th>微台散戶比</th><th>PCR</th><th>夜盤外資大台</th><th>日盤外資等值</th><th>夜盤漲跌</th><th>台指收盤</th></tr>
                 </thead>
                 <tbody>
-                  {data.history.slice().reverse().map((day) => {
+                  {view.history.slice().reverse().map((day) => {
                     const nightRow = data.nightHistory.find((row) => row.date === day.date);
-                    const change = nightRow?.nightClose != null && nightRow.prevDayClose != null ? nightRow.nightClose - nightRow.prevDayClose : null;
+                    const change = nightRow ? nightChange(nightRow) : null;
+                    const close = data.closes.find((row) => row.date === day.date)?.close;
                     return (
                       <tr key={day.date}>
                         <td>{day.date}</td>
                         <td>{n(day.foreignEq)}</td>
                         <td>{n(day.bias)}</td>
-                        <td>{n(retailRatio(day.retailMtxLong, day.retailMtxShort), 2)}</td>
+                        <td>{n(mtxRetailRatio(day), 2)}</td>
+                        <td>{n(tmfRetailRatio(day), 2)}</td>
+                        <td>{n(day.pcrOi, 2)}</td>
                         <td>{nightRow ? n(nightRow.nightForeignTx) : "—"}</td>
+                        <td>{nightRow ? n(nightRow.dayForeignEq) : "—"}</td>
                         <td>{change == null ? "—" : `${change > 0 ? "+" : ""}${change}`}</td>
+                        <td>{n(close)}</td>
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
             </div>
-          </section>
+          </details>
           <p className="hint">{data.disclaimer}</p>
         </>
       ) : null}

@@ -131,7 +131,21 @@ button { cursor: pointer; }
 .light.green { background: #3dbe8c; }
 .light.red { background: #e25b5b; }
 .light.amber { background: #e0b15a; }
-.flow { padding: 14px; max-width: 920px; }
+.flow { padding: 14px; max-width: 920px; width: 100%; }
+.flow-range { display: flex; gap: 8px; margin: 12px 0; position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 6px 0; }
+.flow-range button { min-height: 44px; min-width: 64px; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; color: var(--muted); }
+.flow-range button.on { background: #2a3846; color: var(--text); }
+.flow-chart { margin: 0 0 14px; background: #0d1115; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.flow-chart figcaption { font-size: 14px; font-weight: 700; margin-bottom: 4px; overflow-wrap: anywhere; }
+.flow-legend { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.flow-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
+.flow-chart-host { width: 100%; height: 220px; }
+.flow-tip { margin: 4px 0 0; font-size: 12px; color: var(--text); line-height: 1.4; min-height: 2.6em; }
+.flow-table { margin-top: 16px; }
+.flow-table summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
+@media (min-width: 720px) {
+  .flow-chart-host { height: 280px; }
+}
 .flow h1 { font-size: 24px; margin: 8px 0; }
 .flow h2 { font-size: 16px; margin: 16px 0 8px; }
 .flow-note { background: #243140; padding: 8px 10px; border-radius: 8px; line-height: 1.45; }
