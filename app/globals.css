@@ -113,6 +113,36 @@ button { cursor: pointer; }
 .now-grid span { display: block; color: var(--muted); font-size: 11px; }
 .now-grid b { display: block; font-size: 13px; font-weight: 650; line-height: 1.3; overflow-wrap: break-word; }
 .error { padding: 24px; color: #ffb4b4; }
+.action { padding: 12px 14px; border-bottom: 1px solid var(--line); background: #182028; }
+.action-kicker { color: var(--amber); font-size: 12px; letter-spacing: 0.08em; }
+.action-state { font-size: 26px; font-weight: 750; line-height: 1.2; margin-top: 2px; }
+.action-reason, .action-turn { margin: 4px 0 0; font-size: 14px; line-height: 1.4; }
+.action-turn { color: var(--amber); }
+.action-prices { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; font-size: 13px; }
+.signals { margin-bottom: 8px; }
+.signals-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; }
+.signals-head a { color: var(--blue); }
+.signal-grid { display: grid; gap: 6px; margin-top: 6px; }
+.signal { display: grid; grid-template-columns: 14px 1fr; gap: 8px; background: var(--panel); border-radius: 8px; padding: 6px 8px; }
+.signal b, .signal span, .signal em { display: block; }
+.signal span { font-size: 13px; }
+.signal em { color: var(--muted); font-size: 12px; font-style: normal; }
+.light { width: 12px; height: 12px; border-radius: 50%; margin-top: 4px; background: #7d8b98; }
+.light.green { background: #3dbe8c; }
+.light.red { background: #e25b5b; }
+.light.amber { background: #e0b15a; }
+.flow { padding: 14px; max-width: 920px; }
+.flow h1 { font-size: 24px; margin: 8px 0; }
+.flow h2 { font-size: 16px; margin: 16px 0 8px; }
+.flow-note { background: #243140; padding: 8px 10px; border-radius: 8px; line-height: 1.45; }
+.flow-cards { display: grid; gap: 8px; }
+.flow-card { background: var(--panel); border-radius: 8px; padding: 10px; display: grid; gap: 4px; }
+.flow-scroll { overflow-x: auto; }
+.flow table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.flow th, .flow td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+@media (min-width: 720px) {
+  .signal-grid, .flow-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 
 @media (max-width: 900px) {
   .layout { grid-template-columns: 1fr; }

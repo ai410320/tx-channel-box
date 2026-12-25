@@ -1,12 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActionPanel } from "@/components/ActionPanel";
 import { CandleChart } from "@/components/CandleChart";
+import { SignalPanel } from "@/components/SignalPanel";
 import { analyze, overallState } from "@/lib/analysis";
 import { buildAlerts, CONTRACT_LABEL, markProfit, unrealizedNtd, type ContractKind, type HeldLong } from "@/lib/alerts";
 import { DEFAULT_PARAMS, PARAM_HELP } from "@/lib/defaults";
 import { isFallbackNotice } from "@/lib/fallback";
 import { formatTaipei, isSessionOpen, isTradingHours, taipeiParts } from "@/lib/time";
+import type { MarketAction } from "@/lib/action";
+import type { SignalLight } from "@/lib/positioning";
 import type { AnalysisParams, AnalysisResult, EdgeMode, MarketPayload, MarketSession, RuleSet, Timeframe } from "@/lib/types";
 
 const TIMEFRAMES: Timeframe[] = ["5m", "60m", "1d"];
@@ -30,6 +34,11 @@ export function Terminal() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const payload = books[tf] ?? null;
+  const [action, setAction] = useState<MarketAction | null>(null);
+  const [signals, setSignals] = useState<SignalLight[] | null>(null);
+  const [signalAsOf, setSignalAsOf] = useState("");
+  const [signalNote, setSignalNote] = useState("樣本小，燈號只供參考，不是投資建議，也不改變進出場規則。");
+  const loadSeq = useRef(0);
 
   useEffect(() => {
     try {
@@ -48,10 +57,11 @@ export function Terminal() {
   }
 
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current;
     setLoading((prev) => prev || Object.keys(books).length === 0);
     setError("");
     try {
-      const entries = await Promise.all(
+      const marketPromise = Promise.all(
         TIMEFRAMES.map(async (frame) => {
           const res = await fetch(`/api/market?session=${session}&tf=${frame}`, { cache: "no-store" });
           const json = await res.json();
@@ -59,11 +69,25 @@ export function Terminal() {
           return [frame, json as MarketPayload] as const;
         }),
       );
+      const actionPromise = fetch(`/api/action?session=${session}`, { cache: "no-store" });
+      const signalPromise = fetch("/api/positioning", { cache: "no-store" });
+      const entries = await marketPromise;
+      if (seq !== loadSeq.current) return;
       setBooks(Object.fromEntries(entries));
+      const [actionRes, signalRes] = await Promise.all([actionPromise, signalPromise]);
+      if (seq !== loadSeq.current) return;
+      if (actionRes.ok) setAction(await actionRes.json() as MarketAction);
+      if (signalRes.ok) {
+        const positioning = await signalRes.json() as { signals: SignalLight[]; asOf: string; disclaimer: string };
+        setSignals(positioning.signals);
+        setSignalAsOf(positioning.asOf);
+        setSignalNote(positioning.disclaimer);
+      }
     } catch (err) {
+      if (seq !== loadSeq.current) return;
       setError(err instanceof Error ? err.message : "讀取失敗");
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, [session]);
 
@@ -192,6 +216,7 @@ export function Terminal() {
 
   return (
     <div className="app">
+      <ActionPanel action={action} held={Boolean(markedHeld)} last={lastBar?.close ?? null} session={session === "day" ? "day" : "full"} />
       <header className="top">
         <div className="brand">
           台指期軌道框型
@@ -218,6 +243,7 @@ export function Terminal() {
       </header>
 
       <section className="now" aria-label="目前狀況">
+        <SignalPanel signals={signals} disclaimer={signalNote} asOf={signalAsOf} />
         <div className="now-head">
           <div>
             <div className="now-kicker">目前狀況 · {session === "day" ? "日盤" : "全盤"} · {TF_LABEL[tf]}</div>
