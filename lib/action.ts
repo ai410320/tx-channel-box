@@ -261,5 +261,5 @@ export function tailorHeldAction(action: MarketAction, last: number | null, held
 }
 
 export function analyzeFrame(bars: Bar[], timeframe: "5m" | "60m" | "1d", live: boolean, showGaps: boolean): Frame {
-  return { bars, analysis: analyze(bars, "wick", DEFAULT_PARAMS, timeframe, live, showGaps) };
+  return { bars, analysis: analyze(bars, "wick", DEFAULT_PARAMS, timeframe, live, showGaps, false) };
 }

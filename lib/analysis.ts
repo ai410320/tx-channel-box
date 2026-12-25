@@ -1288,6 +1288,7 @@ export function analyze(
   timeframe: Timeframe,
   liveLast = false,
   showGaps = true,
+  withStats = true,
 ): AnalysisResult {
   if (bars.length < 8) {
     return {
@@ -1312,7 +1313,7 @@ export function analyze(
       oneToOne: null,
       timeWave: null,
       summary: ["K 棒不足，還不能畫軌道。"],
-      stats: runStats(bars, mode, params, liveLast, timeframe),
+      stats: withStats ? runStats(bars, mode, params, liveLast, timeframe) : emptyStats(params),
     };
   }
   const asOf = bars.length - 1;
@@ -1342,6 +1343,25 @@ export function analyze(
     oneToOne: snap.oneToOne,
     timeWave: wave,
     summary,
-    stats: runStats(bars, mode, params, liveLast, timeframe),
+    stats: withStats ? runStats(bars, mode, params, liveLast, timeframe) : emptyStats(params),
+  };
+}
+
+function emptyStats(params: AnalysisParams): StatsResult {
+  return {
+    trades: 0,
+    wins: 0,
+    losses: 0,
+    winRate: null,
+    avgPnl: null,
+    avgWin: null,
+    avgLoss: null,
+    avgGross: null,
+    avgNet: null,
+    maxDrawdown: 0,
+    openTrades: 0,
+    samples: [],
+    rules: [],
+    ruleSet: params.ruleSet,
   };
 }
