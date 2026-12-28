@@ -34,7 +34,6 @@ const MIS_QUOTE = "https://mis.taifex.com.tw/futures/api/getQuoteList";
 const MIS_CHART = "https://mis.taifex.com.tw/futures/api/getChartData1M";
 const OPENAPI_DAILY = "https://openapi.taifex.com.tw/v1/DailyMarketReportFut";
 const FETCH_TIMEOUT_MS = 6_000;
-const FIRST_BUILD_WAIT_MS = 2_500;
 
 interface DailyRow {
   date: string;
@@ -113,6 +112,16 @@ function cache(): CacheState {
   return c;
 }
 
+function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<T>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`逾時 ${label}`)), ms);
+  });
+  return Promise.race([work, timeout]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
 async function fetchText(url: string, init?: RequestInit): Promise<Response> {
   const res = await fetch(url, {
     ...init,
@@ -122,6 +131,18 @@ async function fetchText(url: string, init?: RequestInit): Promise<Response> {
   });
   if (!res.ok) throw new Error(`下載失敗 ${res.status} ${url}`);
   return res;
+}
+
+async function readBuffer(res: Response, label: string): Promise<ArrayBuffer> {
+  return withTimeout(res.arrayBuffer(), FETCH_TIMEOUT_MS, label);
+}
+
+async function readText(res: Response, label: string): Promise<string> {
+  return withTimeout(res.text(), FETCH_TIMEOUT_MS, label);
+}
+
+async function readJson(res: Response, label: string): Promise<unknown> {
+  return withTimeout(res.json(), FETCH_TIMEOUT_MS, label);
 }
 
 function decodeBig5(buf: ArrayBuffer | Uint8Array): string {
@@ -181,7 +202,7 @@ async function fetchDailyChunk(start: string, end: string): Promise<DailyRow[]> 
     },
     body,
   });
-  const buf = new Uint8Array(await res.arrayBuffer());
+  const buf = new Uint8Array(await readBuffer(res, DAILY_CSV));
   const text = decodeBig5(buf);
   if (!text.startsWith("交易日期")) throw new Error("期交所每日行情沒有回傳 CSV");
   return parseDailyCsv(text);
@@ -220,7 +241,7 @@ async function downloadDailyCsv(end: string): Promise<DailyRow[]> {
 
 async function fetchOpenApiDaily(): Promise<DailyRow[]> {
   const res = await fetchText(OPENAPI_DAILY, { headers: { Accept: "application/json" } });
-  const data = (await res.json()) as Array<Record<string, string>>;
+  const data = (await readJson(res, OPENAPI_DAILY)) as Array<Record<string, string>>;
   if (!Array.isArray(data)) throw new Error("期交所 OpenAPI 沒有回傳每日行情");
   const out: DailyRow[] = [];
   for (const item of data) {
@@ -275,29 +296,55 @@ async function loadDailyRows(): Promise<{ rows: DailyRow[]; fallback: boolean; s
   } catch {
     /* first load, or the cache file is missing */
   }
+  const snapshot = loadSnapshot();
+  const savedRows = diskRows ?? snapshot?.dailyRows ?? [];
+  if (savedRows.length > 100) {
+    const savedThrough = snapshot?.savedThrough || diskSavedOn || lastDailyDate(savedRows);
+    c.daily = { at: Date.now(), rows: savedRows };
+    c.dailyFallback = true;
+    c.dailySavedThrough = savedThrough;
+    scheduleDailyRefresh(end);
+    return { rows: savedRows, fallback: true, savedThrough };
+  }
+  const rows = await downloadDailyCsv(end);
+  c.daily = { at: Date.now(), rows };
+  c.dailyFallback = false;
+  c.dailySavedThrough = lastDailyDate(rows);
+  await mkdir(CACHE_DIR, { recursive: true });
+  await writeFile(disk, JSON.stringify({ savedOn: end, rows }));
+  return { rows, fallback: false, savedThrough: c.dailySavedThrough };
+}
+
+let dailyRefresh: Promise<void> | null = null;
+
+function scheduleDailyRefresh(end: string): void {
+  if (dailyRefresh) return;
+  dailyRefresh = refreshDailyRows(end).finally(() => {
+    dailyRefresh = null;
+  });
+}
+
+async function refreshDailyRows(end: string): Promise<void> {
+  const c = cache();
   try {
     const rows = await downloadDailyCsv(end);
     c.daily = { at: Date.now(), rows };
     c.dailyFallback = false;
     c.dailySavedThrough = lastDailyDate(rows);
     await mkdir(CACHE_DIR, { recursive: true });
-    await writeFile(disk, JSON.stringify({ savedOn: end, rows }));
-    return { rows, fallback: false, savedThrough: c.dailySavedThrough };
+    await writeFile(join(CACHE_DIR, "daily-rows.json"), JSON.stringify({ savedOn: end, rows }));
+    return;
   } catch {
-    const snapshot = loadSnapshot();
-    let rows = diskRows ?? snapshot?.dailyRows ?? [];
-    try {
-      const open = await fetchOpenApiDaily();
-      if (open.length) rows = mergeDailyRows(rows, open);
-    } catch {
-      /* OpenAPI is an alternate daily source. Saved rows still stand if it fails. */
-    }
-    if (rows.length < 100) throw new Error("下載失敗，也沒有存檔資料");
-    const savedThrough = snapshot?.savedThrough || diskSavedOn || lastDailyDate(rows);
+    /* Saved rows already stand. Try the OpenAPI daily report next. */
+  }
+  try {
+    const open = await fetchOpenApiDaily();
+    if (!open.length || !c.daily) return;
+    const rows = mergeDailyRows(c.daily.rows, open);
     c.daily = { at: Date.now(), rows };
-    c.dailyFallback = true;
-    c.dailySavedThrough = savedThrough;
-    return { rows, fallback: true, savedThrough };
+    c.dailySavedThrough = lastDailyDate(rows);
+  } catch {
+    /* Keep the saved daily rows. */
   }
 }
 
@@ -324,7 +371,7 @@ async function listTickDates(): Promise<string[]> {
   const c = cache();
   if (c.tickDates && Date.now() - c.tickDates.at < 30 * 60 * 1000) return c.tickDates.dates;
   const res = await fetchText(TICK_LIST);
-  const html = await res.text();
+  const html = await readText(res, TICK_LIST);
   const dates = [...html.matchAll(/Daily_(\d{4})_(\d{2})_(\d{2})\.zip/g)].map(
     (m) => `${m[1]}-${m[2]}-${m[3]}`,
   );
@@ -440,7 +487,11 @@ async function downloadZip(tradeDate: string, dest: string): Promise<void> {
   const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
   const res = await fetch(`${TICK_ZIP}${stamp}.zip`, { headers: { "User-Agent": UA }, cache: "no-store", signal });
   if (!res.ok || !res.body) throw new Error(`逐筆檔不存在 ${tradeDate}`);
-  await pipeline(Readable.fromWeb(res.body as import("stream/web").ReadableStream), createWriteStream(dest), { signal });
+  await withTimeout(
+    pipeline(Readable.fromWeb(res.body as import("stream/web").ReadableStream), createWriteStream(dest), { signal }),
+    FETCH_TIMEOUT_MS,
+    tradeDate,
+  );
 }
 
 async function unzipFirstCsv(zipPath: string, csvPath: string): Promise<void> {
@@ -544,6 +595,19 @@ async function loadDayBars(tradeDate: string, month: string): Promise<DayBars> {
     }
   }
 
+  const saved = loadSnapshot()?.days[tradeDate];
+  if (!stalePartial && saved && saved.month === month && (saved.day5.length || saved.night5.length)) {
+    c.days.set(key, saved);
+    c.dayLoadedAt.set(key, Date.now());
+    return saved;
+  }
+  return downloadDayBars(tradeDate, month);
+}
+
+async function downloadDayBars(tradeDate: string, month: string): Promise<DayBars> {
+  const c = cache();
+  const key = `${tradeDate}|${month}`;
+  const cached = dayCachePath(tradeDate, month);
   await mkdir(CACHE_DIR, { recursive: true });
   const zipPath = join(CACHE_DIR, `${tradeDate}.zip`);
   const csvPath = join(CACHE_DIR, `${tradeDate}.csv`);
@@ -690,7 +754,7 @@ async function misQuote(marketType: "0" | "1"): Promise<QuoteSnap | null> {
     SortColumn: "",
     AscDesc: "A",
   });
-  const json = (await res.json()) as { RtData?: { QuoteList?: Record<string, string>[] } };
+  const json = (await readJson(res, MIS_QUOTE)) as { RtData?: { QuoteList?: Record<string, string>[] } };
   const rows = (json.RtData?.QuoteList ?? []).filter((r) => /^TXF/.test(r.SymbolID || "") && r.SymbolID !== "TXF-S" && r.SymbolID !== "TXF-P");
   rows.sort((a, b) => num(b.CTotalVolume) - num(a.CTotalVolume));
   return quoteFromRow(rows[0]);
@@ -698,7 +762,7 @@ async function misQuote(marketType: "0" | "1"): Promise<QuoteSnap | null> {
 
 async function misQuoteDetail(symbol: string): Promise<QuoteSnap | null> {
   const res = await misPost(MIS_DETAIL, { SymbolID: [symbol] });
-  const json = (await res.json()) as { RtData?: { QuoteList?: Record<string, string>[] } };
+  const json = (await readJson(res, MIS_DETAIL)) as { RtData?: { QuoteList?: Record<string, string>[] } };
   const row = (json.RtData?.QuoteList ?? []).find((item) => item.SymbolID === symbol) ?? json.RtData?.QuoteList?.[0];
   return quoteFromRow(row);
 }
@@ -720,7 +784,7 @@ function symbolToMonth(symbol: string): string {
 
 async function misMinutes(symbol: string, session: SessionKind, tradeDate: string, contract: string): Promise<MinuteBar[]> {
   const res = await misPost(MIS_CHART, { SymbolID: symbol });
-  const json = (await res.json()) as {
+  const json = (await readJson(res, MIS_CHART)) as {
     RtCode?: string;
     RtData?: { Ticks?: string[][]; Quote?: { CDate?: string } };
   };
@@ -1036,17 +1100,13 @@ async function ensureDataset(): Promise<Dataset> {
   const c = cache();
   const live = c.dataset && c.dataset !== c.snapshotBuilt ? c.dataset : null;
   if (live && Date.now() - live.at < DATASET_TTL_MS) return live;
-  const refresh = startRefresh(c);
-  // A stale live dataset is enough for the chart. Do not make the request wait on TAIFEX or MIS.
+  void startRefresh(c);
+  // A stale live dataset, or the saved snapshot, is enough for the chart.
+  // Do not make the request wait on TAIFEX or MIS.
   if (live) return live;
   const saved = savedDataset(c);
-  if (!saved) return refresh;
-  // First paint can wait briefly for live bars. If the refresh is slower, return the saved snapshot.
-  const built = await Promise.race([
-    refresh.then((dataset) => dataset, () => null),
-    sleep(FIRST_BUILD_WAIT_MS).then(() => null),
-  ]);
-  return built ?? saved;
+  if (saved) return saved;
+  return startRefresh(c);
 }
 
 async function buildDataset(): Promise<Dataset> {
@@ -1056,6 +1116,13 @@ async function buildDataset(): Promise<Dataset> {
   let fallback = daily.fallback;
   const savedThrough = daily.savedThrough || loadSnapshot()?.savedThrough || lastDailyDate(dailyRows);
   const picked = pickContracts(dailyRows);
+  const latestContract = Object.keys(picked.byDate).sort().at(-1);
+  const fallbackContract = latestContract ? picked.byDate[latestContract] : "";
+  // Live quotes do not depend on the tick listing. Fetch them before any history download.
+  const live = await loadLive(taipeiParts().ymd, fallbackContract).catch((err: unknown) => {
+    warnings.push(`盤中行情暫時讀不到：${err instanceof Error ? err.message : "未知錯誤"}`);
+    return null;
+  });
   let tickDates: string[] = [];
   try {
     tickDates = await listTickDates();
@@ -1063,12 +1130,6 @@ async function buildDataset(): Promise<Dataset> {
     fallback = true;
     tickDates = Object.keys(loadSnapshot()?.days ?? {}).sort();
   }
-  const latestContract = Object.keys(picked.byDate).sort().at(-1);
-  const fallbackContract = latestContract ? picked.byDate[latestContract] : "";
-  const live = await loadLive(taipeiParts().ymd, fallbackContract).catch((err: unknown) => {
-    warnings.push(`盤中行情暫時讀不到：${err instanceof Error ? err.message : "未知錯誤"}`);
-    return null;
-  });
   if (live?.warnings.length) warnings.push(...live.warnings);
 
   if (live?.contract && !picked.byDate[live.dayQuote?.date ? `${live.dayQuote.date.slice(0, 4)}-${live.dayQuote.date.slice(4, 6)}-${live.dayQuote.date.slice(6, 8)}` : ""]) {

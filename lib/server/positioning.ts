@@ -104,7 +104,12 @@ async function fetchJson(path: string): Promise<unknown> {
     signal: AbortSignal.timeout(5000),
   });
   if (!res.ok) throw new Error(`下載失敗 ${res.status} ${path}`);
-  return res.json();
+  return Promise.race([
+    res.json(),
+    new Promise((_, reject) => {
+      setTimeout(() => reject(new Error(`逾時 ${path}`)), 5000);
+    }),
+  ]);
 }
 
 function mergeDays(base: PositioningDay[], extra: PositioningDay[]): PositioningDay[] {
