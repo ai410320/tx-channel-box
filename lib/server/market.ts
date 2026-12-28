@@ -6,6 +6,7 @@ import { join } from "path";
 import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import { Unzip, UnzipInflate } from "fflate";
+import { foldSessionCloseBars, formatBarLabel } from "../barTime";
 import { aggregate, fullDailyBars, mergeChronological } from "../bars";
 import { fallbackNotice } from "../fallback";
 import { addDays, monthCode, nightBarCalendarDate, nightEveningDate, nightTradeDate, previousTradingDay, taipeiParts, taipeiUnix } from "../time";
@@ -1281,11 +1282,8 @@ async function buildDataset(): Promise<Dataset> {
   };
 }
 
-function lastBarStamp(bar: Bar): string {
-  const parts = taipeiParts(new Date(bar.time * 1000));
-  const clock = `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`;
-  if (parts.ymd === bar.tradeDate) return `${parts.ymd} ${clock}`;
-  return `${parts.ymd} ${clock}，交易日 ${bar.tradeDate}`;
+function lastBarStamp(bar: Bar, timeframe: Timeframe): string {
+  return formatBarLabel(bar, timeframe);
 }
 
 function payloadFrom(dataset: Dataset, session: MarketSession, timeframe: Timeframe): MarketPayload {
@@ -1303,6 +1301,7 @@ function payloadFrom(dataset: Dataset, session: MarketSession, timeframe: Timefr
   } else if (timeframe === "1d") bars = session === "day" ? dataset.dayDaily : dataset.nightDaily;
   else if (session === "day") bars = timeframe === "5m" ? dataset.day5 : dataset.day60;
   else bars = timeframe === "5m" ? dataset.night5 : dataset.night60;
+  bars = foldSessionCloseBars(bars, timeframe);
 
   const liveUsed =
     session === "full"
@@ -1315,7 +1314,7 @@ function payloadFrom(dataset: Dataset, session: MarketSession, timeframe: Timefr
   const contract = bars.at(-1)?.contract || dataset.liveContract;
   if (dataset.fallback) {
     const last = bars.at(-1);
-    const stamp = last ? lastBarStamp(last) : dataset.savedThrough;
+    const stamp = last ? lastBarStamp(last, timeframe) : dataset.savedThrough;
     warnings.unshift(fallbackNotice(dataset.savedThrough || last?.tradeDate || "", stamp));
   }
 

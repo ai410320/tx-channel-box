@@ -130,14 +130,18 @@ function bucketStart(bar: MinuteBar, size: number, session: SessionKind): number
   let startMins: number;
   if (session === "day") {
     const origin = 8 * 60 + 45;
-    const offset = Math.max(0, mins - origin);
+    // 13:45 is the day close. That print belongs to the last bucket, which opens at 12:45 or 13:40.
+    const bucketMins = mins >= 13 * 60 + 45 ? 13 * 60 + 44 : mins;
+    const offset = Math.max(0, bucketMins - origin);
     startMins = origin + Math.floor(offset / size) * size;
   } else if (mins >= 15 * 60) {
     const origin = 15 * 60;
     startMins = origin + Math.floor((mins - origin) / size) * size;
   } else {
     // After midnight, night buckets continue from 15:00 the previous evening.
-    const fromOpen = mins + (24 * 60 - 15 * 60);
+    // 05:00 is the night close and belongs to the last bucket, which opens at 04:00 or 04:55.
+    const bucketClock = mins >= 5 * 60 ? 4 * 60 + 59 : mins;
+    const fromOpen = bucketClock + (24 * 60 - 15 * 60);
     const bucketFromOpen = Math.floor(fromOpen / size) * size;
     startMins = (15 * 60 + bucketFromOpen) % (24 * 60);
   }

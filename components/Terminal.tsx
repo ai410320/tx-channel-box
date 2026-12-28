@@ -8,7 +8,8 @@ import { analyze, overallState } from "@/lib/analysis";
 import { buildAlerts, CONTRACT_LABEL, markProfit, unrealizedNtd, type ContractKind, type HeldLong } from "@/lib/alerts";
 import { DEFAULT_PARAMS, PARAM_HELP } from "@/lib/defaults";
 import { isFallbackNotice } from "@/lib/fallback";
-import { formatTaipei, isSessionOpen, isTradingHours, taipeiParts } from "@/lib/time";
+import { formatBarLabel } from "@/lib/barTime";
+import { isSessionOpen, isTradingHours, taipeiParts } from "@/lib/time";
 import type { MarketAction } from "@/lib/action";
 import type { SignalLight } from "@/lib/positioning";
 import type { AnalysisParams, AnalysisResult, EdgeMode, MarketPayload, MarketSession, RuleSet, Timeframe } from "@/lib/types";
@@ -259,7 +260,7 @@ export function Terminal() {
           </div>
           <div className="now-price">
             <b>{lastBar ? lastBar.close.toFixed(0) : "—"}</b>
-            <span>{lastBar ? `資料 ${formatTaipei(lastBar.time)}` : "尚無價格"}</span>
+            <span>{lastBar ? `資料 ${formatBarLabel(lastBar, tf)}` : "尚無價格"}</span>
             <span>台北 {clock || "—"}</span>
             {stale ? <strong className="stale">資料可能延遲</strong> : <em>{sessionStatus(session)}</em>}
           </div>
@@ -331,14 +332,14 @@ export function Terminal() {
 
       <div className="layout">
         <div className="chart-col">
-          <CandleChart bars={payload?.bars ?? []} analysis={analysis} payload={payload} showNight={session === "day"} />
+          <CandleChart bars={payload?.bars ?? []} analysis={analysis} payload={payload} showNight={session === "day"} timeframe={tf} />
           <div className="legend">
             <span><i className="sw" style={{ background: "#e25b5b" }} />上升主軌與平行線</span>
             <span><i className="sw" style={{ background: "#3dbe8c" }} />下降主軌與平行線</span>
             <span><i className="sw" style={{ background: "#e0b15a" }} />中線與框</span>
             <span><i className="sw" style={{ background: "#7eb6ff" }} />力道投影</span>
             {session === "day" ? <span><i className="sw" style={{ background: "#c9a0ff" }} />夜盤高低（日盤圖參考）</span> : null}
-            <span>紅漲綠跌。十字線可讀價格。單指左右拖曳，雙指縮放。</span>
+            <span>紅漲綠跌。時間是台北時間，軸與十字線標這根 K 棒的收盤；十字線同時寫開盤。日 K 標交易日與 13:45 收盤。單指左右拖曳，雙指縮放。</span>
           </div>
           <button className="panel-toggle" type="button" aria-expanded={panelOpen} onClick={() => setPanelOpen((open) => !open)}>
             {panelOpen ? "收合設定與統計" : "設定與統計"}

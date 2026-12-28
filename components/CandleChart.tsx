@@ -13,17 +13,18 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import { channelBounds, railPrice } from "@/lib/analysis";
-import { formatTaipei } from "@/lib/time";
-import type { AnalysisResult, Bar, ChannelLine, MarketPayload } from "@/lib/types";
+import { chartTimeUnix, formatAxisTick, formatBarCrosshair } from "@/lib/barTime";
+import type { AnalysisResult, Bar, ChannelLine, MarketPayload, Timeframe } from "@/lib/types";
 
 interface Props {
   bars: Bar[];
   analysis: AnalysisResult | null;
   payload: MarketPayload | null;
   showNight: boolean;
+  timeframe: Timeframe;
 }
 
-export function CandleChart({ bars, analysis, payload, showNight }: Props) {
+export function CandleChart({ bars, analysis, payload, showNight, timeframe }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -33,6 +34,7 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
   const analysisRef = useRef(analysis);
   const payloadRef = useRef(payload);
   const showNightRef = useRef(showNight);
+  const timeframeRef = useRef(timeframe);
   const shownBarsRef = useRef<Bar[]>([]);
   const shownKeyRef = useRef("");
   const drawRef = useRef<() => void>(() => {});
@@ -42,6 +44,7 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
   analysisRef.current = analysis;
   payloadRef.current = payload;
   showNightRef.current = showNight;
+  timeframeRef.current = timeframe;
 
   useEffect(() => {
     if (!host.current) return;
@@ -51,11 +54,24 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
       grid: { vertLines: { color: "#1b242c" }, horzLines: { color: "#1b242c" } },
       crosshair: { mode: CrosshairMode.Normal },
       rightPriceScale: { borderColor: "#2c3844" },
-      timeScale: { borderColor: "#2c3844", timeVisible: true, secondsVisible: false },
+      timeScale: {
+        borderColor: "#2c3844",
+        timeVisible: true,
+        secondsVisible: false,
+        tickMarkFormatter: (time: number, tickMarkType: number) => {
+          const frame = timeframeRef.current;
+          const bar = barsRef.current.find((item) => chartTimeUnix(item, frame) === time);
+          return formatAxisTick(time, tickMarkType, frame, bar);
+        },
+      },
       handleScroll: { mouseWheel: true, pressedMouseMove: true, horzTouchDrag: true, vertTouchDrag: false },
       handleScale: { axisPressedMouseMove: true, mouseWheel: true, pinch: true },
       localization: {
-        timeFormatter: (t: number) => formatTaipei(t, true),
+        timeFormatter: (t: number) => {
+          const frame = timeframeRef.current;
+          const bar = barsRef.current.find((item) => chartTimeUnix(item, frame) === t);
+          return bar ? formatBarCrosshair(bar, frame, bar) : "";
+        },
       },
     });
     const candles = chart.addSeries(CandlestickSeries, {
@@ -82,7 +98,9 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
       const data = param.seriesData.get(candleRef.current) as { open: number; high: number; low: number; close: number } | undefined;
       if (!data) return;
       const t = typeof param.time === "number" ? param.time : 0;
-      setCross(`${formatTaipei(t)}　開 ${data.open}　高 ${data.high}　低 ${data.low}　收 ${data.close}`);
+      const frame = timeframeRef.current;
+      const bar = barsRef.current.find((item) => chartTimeUnix(item, frame) === t);
+      setCross(bar ? formatBarCrosshair(bar, frame, data) : `開 ${data.open}　高 ${data.high}　低 ${data.low}　收 ${data.close}`);
     });
 
     const ro = new ResizeObserver(() => drawRef.current());
@@ -185,9 +203,10 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
     const previousRange = chart.timeScale().getVisibleLogicalRange();
     const sameView = viewKey !== "" && viewKey === shownKeyRef.current && previousBars.length > 0 && previousRange != null;
 
+    const frame = timeframe;
     candles.setData(
       bars.map((b) => ({
-        time: b.time as UTCTimestamp,
+        time: chartTimeUnix(b, frame) as UTCTimestamp,
         open: b.open,
         high: b.high,
         low: b.low,
@@ -196,7 +215,7 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
     );
     volumeRef.current?.setData(
       bars.map((b) => ({
-        time: b.time as UTCTimestamp,
+        time: chartTimeUnix(b, frame) as UTCTimestamp,
         value: b.volume,
         color: b.close >= b.open ? "rgba(226,91,91,0.45)" : "rgba(61,190,140,0.45)",
       })),
@@ -205,14 +224,14 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
     if (!sameView || !previousRange) {
       chart.timeScale().fitContent();
     } else {
-      const restored = restoreRange(previousBars, bars, previousRange);
+      const restored = restoreRange(previousBars, bars, previousRange, timeframe);
       if (restored) chart.timeScale().setVisibleLogicalRange(restored);
     }
 
     shownBarsRef.current = bars;
     shownKeyRef.current = viewKey;
     drawRef.current();
-  }, [bars, analysis, payload, showNight]);
+  }, [bars, analysis, payload, showNight, timeframe]);
 
   return (
     <div className="chart-wrap">
@@ -224,7 +243,7 @@ export function CandleChart({ bars, analysis, payload, showNight }: Props) {
 }
 
 /** Keep the same candles and zoom after a refresh. Follow the newest bar only if that bar was already on screen. */
-function restoreRange(previous: Bar[], next: Bar[], range: LogicalRange): LogicalRange | null {
+function restoreRange(previous: Bar[], next: Bar[], range: LogicalRange, timeframe: Timeframe): LogicalRange | null {
   const width = range.to - range.from;
   if (!(width > 0) || !previous.length || !next.length) return null;
   const following = range.to >= previous.length - 1 - 1;
@@ -233,36 +252,37 @@ function restoreRange(previous: Bar[], next: Bar[], range: LogicalRange): Logica
     const to = next.length - 1 + rightPad;
     return { from: to - width, to } as LogicalRange;
   }
-  const from = mapLogical(previous, next, range.from);
-  const to = mapLogical(previous, next, range.to);
+  const from = mapLogical(previous, next, range.from, timeframe);
+  const to = mapLogical(previous, next, range.to, timeframe);
   if (from == null || to == null || !(to > from)) return null;
   return { from, to } as LogicalRange;
 }
 
-function mapLogical(previous: Bar[], next: Bar[], logical: number): number | null {
+function mapLogical(previous: Bar[], next: Bar[], logical: number, timeframe: Timeframe): number | null {
   const last = previous.length - 1;
   if (logical <= 0) {
-    const index = indexOfTime(next, previous[0].time);
+    const index = indexOfTime(next, chartTimeUnix(previous[0], timeframe), timeframe);
     return index == null ? null : index + logical;
   }
   if (logical >= last) {
-    const index = indexOfTime(next, previous[last].time);
+    const index = indexOfTime(next, chartTimeUnix(previous[last], timeframe), timeframe);
     return index == null ? null : index + (logical - last);
   }
   const left = Math.floor(logical);
   const frac = logical - left;
-  const index = indexOfTime(next, previous[left].time);
+  const index = indexOfTime(next, chartTimeUnix(previous[left], timeframe), timeframe);
   if (index == null) return null;
   return index + frac;
 }
 
-function indexOfTime(bars: Bar[], time: number): number | null {
+function indexOfTime(bars: Bar[], time: number, timeframe: Timeframe): number | null {
   let lo = 0;
   let hi = bars.length - 1;
   while (lo <= hi) {
     const mid = (lo + hi) >> 1;
-    if (bars[mid].time === time) return mid;
-    if (bars[mid].time < time) lo = mid + 1;
+    const stamp = chartTimeUnix(bars[mid], timeframe);
+    if (stamp === time) return mid;
+    if (stamp < time) lo = mid + 1;
     else hi = mid - 1;
   }
   return null;
