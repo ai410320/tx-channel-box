@@ -101,7 +101,7 @@ async function fetchJson(path: string): Promise<unknown> {
   const res = await fetch(`${OPENAPI}${path}`, {
     headers: { "User-Agent": UA, Accept: "application/json" },
     cache: "no-store",
-    signal: AbortSignal.timeout(20000),
+    signal: AbortSignal.timeout(5000),
   });
   if (!res.ok) throw new Error(`下載失敗 ${res.status} ${path}`);
   return res.json();

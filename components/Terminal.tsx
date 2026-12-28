@@ -39,6 +39,7 @@ export function Terminal() {
   const [signalAsOf, setSignalAsOf] = useState("");
   const [signalNote, setSignalNote] = useState("樣本小，燈號只供參考，不是投資建議，也不改變進出場規則。");
   const loadSeq = useRef(0);
+  const loadBusy = useRef(false);
 
   useEffect(() => {
     try {
@@ -58,19 +59,21 @@ export function Terminal() {
 
   const load = useCallback(async () => {
     const seq = ++loadSeq.current;
+    loadBusy.current = true;
     setLoading((prev) => prev || Object.keys(books).length === 0);
     setError("");
+    const signal = AbortSignal.timeout(8000);
     try {
       const marketPromise = Promise.all(
         TIMEFRAMES.map(async (frame) => {
-          const res = await fetch(`/api/market?session=${session}&tf=${frame}`, { cache: "no-store" });
+          const res = await fetch(`/api/market?session=${session}&tf=${frame}`, { cache: "no-store", signal });
           const json = await res.json();
           if (!res.ok) throw new Error(json.error || "讀取失敗");
           return [frame, json as MarketPayload] as const;
         }),
       );
-      const actionPromise = fetch(`/api/action?session=${session}`, { cache: "no-store" });
-      const signalPromise = fetch("/api/positioning", { cache: "no-store" });
+      const actionPromise = fetch(`/api/action?session=${session}`, { cache: "no-store", signal });
+      const signalPromise = fetch("/api/positioning", { cache: "no-store", signal });
       const entries = await marketPromise;
       if (seq !== loadSeq.current) return;
       setBooks(Object.fromEntries(entries));
@@ -85,9 +88,13 @@ export function Terminal() {
       }
     } catch (err) {
       if (seq !== loadSeq.current) return;
-      setError(err instanceof Error ? err.message : "讀取失敗");
+      const timedOut = err instanceof DOMException && err.name === "TimeoutError";
+      setError(timedOut ? "行情讀取逾時，請再試一次。" : err instanceof Error ? err.message : "讀取失敗");
     } finally {
-      if (seq === loadSeq.current) setLoading(false);
+      if (seq === loadSeq.current) {
+        loadBusy.current = false;
+        setLoading(false);
+      }
     }
   }, [session]);
 
@@ -97,7 +104,7 @@ export function Terminal() {
 
   useEffect(() => {
     const id = window.setInterval(() => {
-      if (isTradingHours()) void load();
+      if (isTradingHours() && !loadBusy.current) void load();
     }, 20000);
     return () => window.clearInterval(id);
   }, [load]);
@@ -314,7 +321,12 @@ export function Terminal() {
       </section>
 
       {payload?.liveNote ? <div className="banner">{payload.liveNote}</div> : null}
-      {error ? <div className="error">{error}</div> : null}
+      {error ? (
+        <div className="error">
+          {error}
+          <button type="button" onClick={() => void load()}>重新讀取</button>
+        </div>
+      ) : null}
       {loading && !payload ? <div className="error">正在向期交所讀取台指期資料，第一次會比較久。</div> : null}
 
       <div className="layout">

@@ -33,7 +33,8 @@ const DAILY_CSV = "https://www.taifex.com.tw/cht/3/futDataDown";
 const MIS_QUOTE = "https://mis.taifex.com.tw/futures/api/getQuoteList";
 const MIS_CHART = "https://mis.taifex.com.tw/futures/api/getChartData1M";
 const OPENAPI_DAILY = "https://openapi.taifex.com.tw/v1/DailyMarketReportFut";
-const FETCH_TIMEOUT_MS = 20_000;
+const FETCH_TIMEOUT_MS = 6_000;
+const FIRST_BUILD_WAIT_MS = 2_500;
 
 interface DailyRow {
   date: string;
@@ -82,7 +83,10 @@ interface CacheState {
   misChain: Promise<void>;
   dataset?: Dataset;
   lastGood?: Dataset;
+  snapshotBuilt?: Dataset;
   inflight?: Promise<Dataset>;
+  payloads?: Map<string, MarketPayload>;
+  payloadAt?: number;
   dailyFallback?: boolean;
   dailySavedThrough?: string;
 }
@@ -420,7 +424,7 @@ async function parseTickFile(path: string, tradeDate: string, month: string): Pr
       takeLine(buf, start, end);
       start = i + 1;
       sinceYield += 1;
-      if (sinceYield >= 8000) {
+      if (sinceYield >= 1500) {
         sinceYield = 0;
         await yieldLoop();
       }
@@ -433,9 +437,10 @@ async function parseTickFile(path: string, tradeDate: string, month: string): Pr
 
 async function downloadZip(tradeDate: string, dest: string): Promise<void> {
   const stamp = tradeDate.replaceAll("-", "_");
-  const res = await fetch(`${TICK_ZIP}${stamp}.zip`, { headers: { "User-Agent": UA }, cache: "no-store", signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+  const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  const res = await fetch(`${TICK_ZIP}${stamp}.zip`, { headers: { "User-Agent": UA }, cache: "no-store", signal });
   if (!res.ok || !res.body) throw new Error(`逐筆檔不存在 ${tradeDate}`);
-  await pipeline(Readable.fromWeb(res.body as import("stream/web").ReadableStream), createWriteStream(dest));
+  await pipeline(Readable.fromWeb(res.body as import("stream/web").ReadableStream), createWriteStream(dest), { signal });
 }
 
 async function unzipFirstCsv(zipPath: string, csvPath: string): Promise<void> {
@@ -633,7 +638,7 @@ async function refreshMisCookie(): Promise<string> {
 async function misPost(url: string, body: unknown): Promise<Response> {
   return withMisLock(async () => {
     let last = "未知錯誤";
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const cookie = await refreshMisCookie().catch(() => "");
         const res = await fetch(url, {
@@ -651,7 +656,7 @@ async function misPost(url: string, body: unknown): Promise<Response> {
         last = err instanceof Error ? err.message : "連線失敗";
       }
       cache().misCookie = undefined;
-      if (attempt < 2) await sleep(400 * 2 ** attempt);
+      if (attempt < 1) await sleep(250);
     }
     throw new Error(`下載失敗 ${last} ${url}`);
   });
@@ -935,7 +940,17 @@ function gapInfo(dayBars: Bar[], night: NightSummary | null): GapInfo | null {
 
 export async function loadMarket(session: MarketSession, timeframe: Timeframe): Promise<MarketPayload> {
   const dataset = await ensureDataset();
-  return payloadFrom(dataset, session, timeframe);
+  const c = cache();
+  if (c.payloadAt !== dataset.at || !c.payloads) {
+    c.payloads = new Map();
+    c.payloadAt = dataset.at;
+  }
+  const key = `${session}|${timeframe}`;
+  const hit = c.payloads.get(key);
+  if (hit) return hit;
+  const payload = payloadFrom(dataset, session, timeframe);
+  c.payloads.set(key, payload);
+  return payload;
 }
 
 function mergeBarSeries(primary: Bar[], extra: Bar[]): Bar[] {
@@ -981,29 +996,57 @@ function snapshotDataset(): Dataset | null {
   };
 }
 
+function savedDataset(c: CacheState): Dataset | null {
+  if (c.lastGood) return c.lastGood;
+  if (c.snapshotBuilt) return c.snapshotBuilt;
+  const snapshot = snapshotDataset();
+  if (!snapshot) return null;
+  c.snapshotBuilt = snapshot;
+  c.lastGood = snapshot;
+  return snapshot;
+}
+
+function startRefresh(c: CacheState): Promise<Dataset> {
+  if (c.inflight) return c.inflight;
+  c.inflight = buildDataset()
+    .then((dataset) => {
+      c.dataset = dataset;
+      c.lastGood = dataset;
+      c.payloads = undefined;
+      c.payloadAt = undefined;
+      return dataset;
+    })
+    .catch((err: unknown) => {
+      const saved = savedDataset(c);
+      if (!saved) throw err;
+      const kept = { ...saved, at: Date.now(), fallback: true, warnings: [...saved.warnings] };
+      c.dataset = kept;
+      c.lastGood = kept;
+      c.payloads = undefined;
+      c.payloadAt = undefined;
+      return kept;
+    })
+    .finally(() => {
+      c.inflight = undefined;
+    });
+  return c.inflight;
+}
+
 async function ensureDataset(): Promise<Dataset> {
   const c = cache();
-  if (c.dataset && Date.now() - c.dataset.at < DATASET_TTL_MS) return c.dataset;
-  if (!c.inflight) {
-    c.inflight = buildDataset()
-      .then((dataset) => {
-        c.dataset = dataset;
-        c.lastGood = dataset;
-        return dataset;
-      })
-      .catch((err: unknown) => {
-        const saved = c.lastGood ?? snapshotDataset();
-        if (!saved) throw err;
-        const kept = { ...saved, at: Date.now(), fallback: true, warnings: [...saved.warnings] };
-        c.dataset = kept;
-        c.lastGood = kept;
-        return kept;
-      })
-      .finally(() => {
-        c.inflight = undefined;
-      });
-  }
-  return c.inflight;
+  const live = c.dataset && c.dataset !== c.snapshotBuilt ? c.dataset : null;
+  if (live && Date.now() - live.at < DATASET_TTL_MS) return live;
+  const refresh = startRefresh(c);
+  // A stale live dataset is enough for the chart. Do not make the request wait on TAIFEX or MIS.
+  if (live) return live;
+  const saved = savedDataset(c);
+  if (!saved) return refresh;
+  // First paint can wait briefly for live bars. If the refresh is slower, return the saved snapshot.
+  const built = await Promise.race([
+    refresh.then((dataset) => dataset, () => null),
+    sleep(FIRST_BUILD_WAIT_MS).then(() => null),
+  ]);
+  return built ?? saved;
 }
 
 async function buildDataset(): Promise<Dataset> {
