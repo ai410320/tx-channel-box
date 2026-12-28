@@ -1,5 +1,6 @@
 import { analyze, channelBounds } from "./analysis";
 import { DEFAULT_PARAMS } from "./defaults";
+import { addDays, taipeiParts, taipeiUnix } from "./time";
 import type { AnalysisResult, Bar, BoxZone, ChannelLine } from "./types";
 
 export type ActionState =
@@ -44,6 +45,7 @@ export interface MarketAction {
   asOf: string | null;
   session: "full" | "day";
   disclaimer: string;
+  basedOnBarClose: string | null;
 }
 
 export interface HeldAction {
@@ -111,6 +113,31 @@ function newlyConfirmedPivot(frame: Frame): boolean {
   return frame.analysis.swings.some((swing) => swing.confirmIndex === asOf && !swing.excluded);
 }
 
+/** Session close in Taipei. Day ends 13:45; night ends 05:00 the next morning. */
+export function sessionEndUnix(bar: Bar): number {
+  if (bar.session === "day") return taipeiUnix(bar.tradeDate, "134500");
+  const parts = taipeiParts(new Date(bar.time * 1000));
+  const endYmd = parts.hour >= 15 ? addDays(parts.ymd, 1) : parts.ymd;
+  return taipeiUnix(endYmd, "050000");
+}
+
+/** A bar is complete only when its end time is at or before now. Day 60m bars end 09:45, 10:45, …, 13:45. */
+export function barEndUnix(bar: Bar, timeframe: "5m" | "60m" | "1d"): number {
+  if (timeframe === "1d") return sessionEndUnix(bar);
+  const span = timeframe === "5m" ? 5 * 60 : 60 * 60;
+  return Math.min(bar.time + span, sessionEndUnix(bar));
+}
+
+export function completedBars(bars: Bar[], timeframe: "5m" | "60m" | "1d", nowSec: number): Bar[] {
+  return bars.filter((bar) => barEndUnix(bar, timeframe) <= nowSec);
+}
+
+function closedFrame(frame: Frame, timeframe: "5m" | "60m" | "1d", nowSec: number): Frame {
+  const bars = completedBars(frame.bars, timeframe, nowSec);
+  if (bars.length === frame.bars.length) return frame;
+  return { bars, analysis: frame.analysis };
+}
+
 function bullishConfirm(bars: Bar[], support: number | null, atr: number): { confirmed: boolean; detail: string } {
   const last = bars.at(-1);
   if (!last) return { confirmed: false, detail: "沒有 5 分 K。" };
@@ -121,7 +148,7 @@ function bullishConfirm(bars: Bar[], support: number | null, atr: number): { con
     return { confirmed: true, detail: `5 分收紅 ${last.close.toFixed(0)}，且靠近支撐後收回。` };
   }
   if (!touched) return { confirmed: false, detail: "5 分尚未靠近支撐區。" };
-  if (!bullish) return { confirmed: false, detail: "已靠近支撐，但最新 5 分還不是收紅確認。" };
+  if (!bullish) return { confirmed: false, detail: "已靠近支撐，但最近一根已收完的 5 分還不是收紅確認。" };
   return { confirmed: false, detail: "5 分收紅，但收盤還沒站回支撐。" };
 }
 
@@ -138,37 +165,48 @@ export function decideAction(input: {
   staleWarning: string | null;
   computedAt?: string;
   session?: "full" | "day";
+  now?: number;
+  liveLast?: number | null;
+  liveLow?: number | null;
 }): MarketAction {
-  const dailyBreak = brokeDown(input.daily);
-  const hourlyBreak = brokeDown(input.hourly);
-  const dailyChannel = activeChannel(input.daily.analysis);
-  const hourlyChannel = activeChannel(input.hourly.analysis);
+  const nowSec = input.now ?? Math.floor((input.computedAt ? Date.parse(input.computedAt) : Date.now()) / 1000);
+  const daily = closedFrame(input.daily, "1d", nowSec);
+  const hourly = closedFrame(input.hourly, "60m", nowSec);
+  const fast = closedFrame(input.fast, "5m", nowSec);
+  const dailyBreak = brokeDown(daily);
+  const hourlyBreak = brokeDown(hourly);
+  const dailyChannel = activeChannel(daily.analysis);
+  const hourlyChannel = activeChannel(hourly.analysis);
   let regime: MarketAction["direction"]["regime"] = "box";
   if (dailyBreak) regime = "break-down";
   else if (dailyChannel?.direction === "down" || (!dailyChannel && hourlyChannel?.direction === "down")) regime = "down";
-  else if (dailyChannel?.direction === "up" || input.daily.analysis.direction === "up") regime = "up";
-  else if (activeBox(input.daily.analysis, input.daily.bars.length - 1)) regime = "box";
+  else if (dailyChannel?.direction === "up" || daily.analysis.direction === "up") regime = "up";
+  else if (activeBox(daily.analysis, daily.bars.length - 1)) regime = "box";
   else if (hourlyChannel?.direction === "up") regime = "up";
 
-  const hourlyLevels = levels(input.hourly);
-  const dailyLevels = levels(input.daily);
+  const hourlyLevels = levels(hourly);
+  const dailyLevels = levels(daily);
   const support = hourlyLevels.support ?? dailyLevels.support;
   const resistance = hourlyLevels.resistance ?? dailyLevels.resistance;
   const mid = hourlyLevels.mid ?? dailyLevels.mid;
-  const atr = input.hourly.analysis.atr || input.daily.analysis.atr || 1;
-  const last = input.fast.bars.at(-1)?.close ?? input.hourly.bars.at(-1)?.close ?? null;
+  const atr = hourly.analysis.atr || daily.analysis.atr || 1;
+  const closedFast = fast.bars.at(-1)?.close ?? null;
+  const last = input.liveLast ?? input.fast.bars.at(-1)?.close ?? hourly.bars.at(-1)?.close ?? null;
   const stop = support == null ? null : support - DEFAULT_PARAMS.breakM * atr;
+  const hardStop = stop == null ? null : stop - atr;
   const target1 = regime === "down" ? mid : mid;
   const target2 = regime === "down" ? mid : resistance;
 
-  const nearSupport = nearEdge(input.hourly, "support");
-  const nearResistance = nearEdge(input.hourly, "resistance");
-  const dailyEdge = nearEdge(input.daily, "support") || nearEdge(input.daily, "resistance");
+  const nearSupport = nearEdge(hourly, "support");
+  const nearResistance = nearEdge(hourly, "resistance");
+  const dailyEdge = nearEdge(daily, "support") || nearEdge(daily, "resistance");
   const location: MarketAction["location"] = nearSupport ? "near-support" : nearResistance ? "near-resistance" : "mid";
-  const trigger = bullishConfirm(input.fast.bars, support, atr);
-  const pivotTurn = newlyConfirmedPivot(input.hourly) || newlyConfirmedPivot(input.daily);
+  const trigger = bullishConfirm(fast.bars, support, atr);
+  const pivotTurn = newlyConfirmedPivot(hourly) || newlyConfirmedPivot(daily);
   const edgeTurn = (nearSupport || nearResistance || dailyEdge) && trigger.confirmed;
   const turning: MarketAction["turning"] = dailyBreak || hourlyBreak ? "轉弱" : edgeTurn || pivotTurn ? "可能轉折" : null;
+  const hardStopHit = hardStop != null && ((last != null && last <= hardStop) || (input.liveLow != null && input.liveLow <= hardStop));
+  const closedStopHit = closedFast != null && stop != null && closedFast <= stop;
 
   const biasNegative = input.optionsBias != null && input.optionsBias < 0;
   const reduce = regime === "down" || input.settlementWeek || biasNegative;
@@ -184,15 +222,19 @@ export function decideAction(input: {
   if (regime === "break-down") {
     state = "不做新多單";
     size = "none";
-    reason = "日K收盤跌破下軌或框底，先不做新的多單。";
+    reason = "已收完的日K收盤跌破下軌或框底，先不做新的多單。";
   } else if (turning === "轉弱") {
     state = "不做新多單";
     size = "none";
-    reason = "60 分收盤跌破軌道或框底，先不做新的多單。";
-  } else if (last != null && stop != null && last <= stop) {
+    reason = "已收完的 60 分 K 收盤跌破軌道或框底，先不做新的多單。這根之後若盤中回到軌道內也不改口，要等下一根已收完的 60 分 K 收回軌道或框內。";
+  } else if (hardStopHit) {
     state = "出場/停損";
     size = "none";
-    reason = `價格 ${last.toFixed(0)} 已到停損參考 ${stop.toFixed(0)}。`;
+    reason = `盤中硬停損：這根還沒收完的 K 棒已超過停損參考 ${stop!.toFixed(0)} 達 1 倍 ATR。這根收完前不因價格彈回就改口。`;
+  } else if (closedStopHit) {
+    state = "出場/停損";
+    size = "none";
+    reason = `已收完的 5 分收盤 ${closedFast!.toFixed(0)} 已到停損參考 ${stop!.toFixed(0)}。`;
   } else if (last != null && target1 != null && last >= target1 && !nearSupport) {
     state = "到目標減碼";
     reason = regime === "down" ? `下降軌道裡多單先看到中線 ${target1.toFixed(0)}。` : `價格已到第一目標中線 ${target1.toFixed(0)}。`;
@@ -212,7 +254,12 @@ export function decideAction(input: {
       : "價格不在支撐附近，也還沒有確認K棒。";
   }
 
-  const asOfBar = input.fast.bars.at(-1) ?? input.hourly.bars.at(-1);
+  const asOfBar = input.fast.bars.at(-1) ?? input.hourly.bars.at(-1) ?? fast.bars.at(-1) ?? hourly.bars.at(-1);
+  const closedEnds = [
+    fast.bars.at(-1) ? barEndUnix(fast.bars.at(-1)!, "5m") : null,
+    hourly.bars.at(-1) ? barEndUnix(hourly.bars.at(-1)!, "60m") : null,
+  ].filter((value): value is number => value != null);
+  const basedOnBarClose = closedEnds.length ? new Date(Math.max(...closedEnds) * 1000).toISOString() : null;
   const prices: ActionPrices = {
     last: round(last),
     support: round(support),
@@ -233,8 +280,8 @@ export function decideAction(input: {
     turning,
     prices,
     direction: {
-      daily: input.daily.analysis.state.label,
-      hourly: input.hourly.analysis.state.label,
+      daily: daily.analysis.state.label,
+      hourly: hourly.analysis.state.label,
       regime,
     },
     location,
@@ -246,6 +293,7 @@ export function decideAction(input: {
     asOf: asOfBar ? asOfBar.tradeDate : null,
     session: input.session ?? "full",
     disclaimer: "不是投資建議。",
+    basedOnBarClose,
   };
 }
 

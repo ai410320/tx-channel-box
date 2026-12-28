@@ -1,4 +1,4 @@
-import { analyzeFrame, decideAction, type MarketAction } from "../action";
+import { analyzeFrame, completedBars, decideAction, type MarketAction } from "../action";
 import { isFallbackNotice } from "../fallback";
 import { loadMarket } from "./market";
 import { loadPositioning } from "./positioning";
@@ -17,7 +17,14 @@ export async function loadAction(session: MarketSession): Promise<MarketAction> 
     loadMarket(session, "60m"),
     loadMarket(session, "1d"),
   ]);
-  const cacheKey = `${session}|${fast.bars.at(-1)?.time ?? 0}|${hourly.bars.at(-1)?.time ?? 0}|${daily.bars.at(-1)?.time ?? 0}|${fast.warnings[0] ?? ""}`;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const dailyBars = completedBars(daily.bars, "1d", nowSec);
+  const hourlyBars = completedBars(hourly.bars, "60m", nowSec);
+  const fastBars = completedBars(fast.bars, "5m", nowSec);
+  const liveBar = fast.bars.at(-1) ?? hourly.bars.at(-1) ?? null;
+  const liveLast = liveBar?.close ?? null;
+  const liveLow = liveBar && fastBars.at(-1)?.time !== liveBar.time ? liveBar.low : null;
+  const cacheKey = `${session}|${fastBars.at(-1)?.time ?? 0}|${hourlyBars.at(-1)?.time ?? 0}|${dailyBars.at(-1)?.time ?? 0}|${liveLast ?? ""}|${liveLow ?? ""}|${fast.warnings[0] ?? ""}`;
   const cached = actionCache.get(cacheKey);
   if (cached && Date.now() - cached.at < 20000) return cached.action;
   let settlementWeek = false;
@@ -34,18 +41,21 @@ export async function loadAction(session: MarketSession): Promise<MarketAction> 
   const priceWarning = [...fast.warnings, ...hourly.warnings, ...daily.warnings].find((item) => isFallbackNotice(item)) ?? null;
   const warning = [priceWarning, positioningWarning].filter(Boolean).join(" ") || null;
   await pause();
-  const dailyFrame = analyzeFrame(daily.bars, "1d", daily.live, showGaps);
+  const dailyFrame = analyzeFrame(dailyBars, "1d", false, showGaps);
   await pause();
-  const hourlyFrame = analyzeFrame(hourly.bars, "60m", hourly.live, showGaps);
+  const hourlyFrame = analyzeFrame(hourlyBars, "60m", false, showGaps);
   await pause();
   const action = decideAction({
     daily: dailyFrame,
     hourly: hourlyFrame,
-    fast: { bars: fast.bars, analysis: hourlyFrame.analysis },
+    fast: { bars: fastBars, analysis: hourlyFrame.analysis },
     settlementWeek,
     optionsBias,
     staleWarning: warning,
     session: session === "day" ? "day" : "full",
+    now: nowSec,
+    liveLast,
+    liveLow,
   });
   actionCache.set(cacheKey, { at: Date.now(), action });
   return action;

@@ -29,7 +29,7 @@ export function ActionPanel({ action, held, last, session }: { action: MarketAct
         <span>目標一 中線 {px(action.prices.target1)}</span>
         <span>目標二 {action.direction.regime === "down" ? "中線" : "上軌"} {px(action.prices.target2)}</span>
       </div>
-      <p className="hint">{action.session === "day" ? "日盤" : "全盤"} · {action.context.sizeNote} 計算時間 {new Date(action.computedAt).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })}。</p>
+      <p className="hint">{action.session === "day" ? "日盤" : "全盤"} · {action.context.sizeNote} 計算時間 {new Date(action.computedAt).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })}。{action.basedOnBarClose ? ` 收盤判斷用到 ${new Date(action.basedOnBarClose).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })} 已收完的 K 棒。` : ""}</p>
       {action.staleWarning ? <div className="alert warn" role="status">{action.staleWarning}</div> : null}
       <p className="hint">{action.disclaimer}</p>
     </section>

@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { decideAction, tailorHeldAction } from "../lib/action";
+import { barEndUnix, decideAction, tailorHeldAction } from "../lib/action";
 import { monthlySettlementDate, optionsBias, optionsLight, percentileBelow, tradingDaysAfter } from "../lib/positioning";
+import { taipeiUnix } from "../lib/time";
 import type { AnalysisResult, Bar, ChannelLine } from "../lib/types";
 
 function bar(close: number, index: number, extra: Partial<Bar> = {}): Bar {
@@ -183,4 +184,153 @@ test("daily breakdown blocks new longs and a held position is tailored only in t
   const held = tailorHeldAction(action, 37900, true);
   assert.equal(held.state, "出場/停損");
   assert.equal(action.state, "不做新多單");
+});
+
+function timedBar(close: number, time: number, extra: Partial<Bar> = {}): Bar {
+  return {
+    time,
+    tradeDate: "2026-12-28",
+    session: "day",
+    contract: "202701",
+    open: close - 4,
+    high: close + 6,
+    low: close - 8,
+    close,
+    volume: 100,
+    ...extra,
+  };
+}
+
+function timedFrame(closes: number[], start: number, step: number, direction: "up" | "down", lower: number, width: number, last?: Partial<Bar>) {
+  const bars = closes.map((close, index) => timedBar(close, start + index * step, index === closes.length - 1 ? last : {}));
+  return { bars, analysis: analysis(direction, channel(direction, lower, width)) };
+}
+
+test("day 60m bars end on the Taipei session marks", () => {
+  const open = timedBar(38000, taipeiUnix("2026-12-28", "084500"));
+  const last = timedBar(38000, taipeiUnix("2026-12-28", "124500"));
+  assert.equal(barEndUnix(open, "60m"), taipeiUnix("2026-12-28", "094500"));
+  assert.equal(barEndUnix(last, "60m"), taipeiUnix("2026-12-28", "134500"));
+  assert.equal(barEndUnix(timedBar(38000, taipeiUnix("2026-12-28", "134000")), "5m"), taipeiUnix("2026-12-28", "134500"));
+});
+
+test("forming 60m bar below the rail does not trigger 不做新多單", () => {
+  const start = taipeiUnix("2026-12-28", "084500");
+  const daily = timedFrame(Array(24).fill(38100), taipeiUnix("2026-11-20", "084500"), 86400, "up", 38000, 400);
+  const hourly = timedFrame([...Array(8).fill(38100), 37900], start - 8 * 3600, 3600, "up", 38000, 400, { close: 37900, low: 37880, open: 38040, high: 38050 });
+  const fast = timedFrame(Array(12).fill(38040), start, 300, "up", 38000, 400);
+  const action = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-28T01:22:00.000Z",
+    now: taipeiUnix("2026-12-28", "092200"),
+    liveLast: 37900,
+  });
+  assert.notEqual(action.state, "不做新多單");
+  assert.notEqual(action.turning, "轉弱");
+});
+
+test("closed 60m bar below the rail triggers 不做新多單 and holds until a later close recovers", () => {
+  const start = taipeiUnix("2026-12-28", "084500");
+  const daily = timedFrame(Array(24).fill(38100), taipeiUnix("2026-11-20", "084500"), 86400, "up", 38000, 400);
+  const broken = timedFrame([...Array(7).fill(38100), 37900], taipeiUnix("2026-12-28", "024500"), 3600, "up", 38000, 400, { close: 37900, low: 37880, open: 38040, high: 38050 });
+  const fast = timedFrame(Array(12).fill(38040), start, 300, "up", 38000, 400);
+  const held = decideAction({
+    daily,
+    hourly: broken,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    now: taipeiUnix("2026-12-28", "104600"),
+    liveLast: 38120,
+  });
+  assert.equal(broken.bars.at(-1)?.time, taipeiUnix("2026-12-28", "094500"));
+  assert.equal(held.state, "不做新多單");
+  assert.equal(held.turning, "轉弱");
+  assert.match(held.reason, /已收完的 60 分/);
+  assert.match(held.reason, /下一根已收完的 60 分/);
+
+  const recoveredBars = [...broken.bars, timedBar(38110, taipeiUnix("2026-12-28", "104500"), { low: 38080, open: 38090, high: 38140 })];
+  const recovered = decideAction({
+    daily,
+    hourly: { bars: recoveredBars, analysis: broken.analysis },
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    now: taipeiUnix("2026-12-28", "114600"),
+    liveLast: 38110,
+  });
+  assert.notEqual(recovered.state, "不做新多單");
+});
+
+test("forming 5m red bar does not confirm a long", () => {
+  const start = taipeiUnix("2026-12-28", "084500");
+  const daily = timedFrame(Array(24).fill(38100), taipeiUnix("2026-11-20", "084500"), 86400, "up", 38000, 400);
+  const hourly = timedFrame(Array(8).fill(38020), taipeiUnix("2026-12-24", "084500"), 3600, "up", 38000, 400, { low: 38005, close: 38020, open: 38010 });
+  const fastBars = [
+    ...Array.from({ length: 8 }, (_, index) => timedBar(38010, start + index * 300)),
+    timedBar(38018, start + 8 * 300, { low: 38002, open: 38030, close: 38018, high: 38032 }),
+    timedBar(38024, start + 9 * 300, { low: 38002, open: 38008, close: 38024, high: 38028 }),
+  ];
+  const action = decideAction({
+    daily,
+    hourly,
+    fast: { bars: fastBars, analysis: hourly.analysis },
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    now: start + 9 * 300 + 60,
+    liveLast: 38024,
+  });
+  assert.equal(action.state, "準備做多（接近支撐，等確認K棒）");
+  assert.equal(action.trigger.confirmed, false);
+});
+
+test("intrabar hard stop needs price beyond the stop by 1 ATR", () => {
+  const daily = frame(Array(24).fill(38100), "up", 38000, 400);
+  const hourly = frame(Array(24).fill(38020), "up", 38000, 400, { low: 38040, close: 38060, open: 38050 });
+  const fast = frame(Array(24).fill(38040), "up", 38000, 400, { low: 38030, close: 38040, open: 38036 });
+  const stop = 38000 - 0.5 * 40;
+  const mild = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-25T00:00:00.000Z",
+    liveLast: stop - 10,
+  });
+  assert.notEqual(mild.state, "出場/停損");
+  const hard = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-25T00:00:00.000Z",
+    liveLast: stop - 40,
+  });
+  assert.equal(hard.state, "出場/停損");
+  assert.match(hard.reason, /盤中硬停損/);
+  const bounced = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-25T00:00:00.000Z",
+    liveLast: stop - 10,
+    liveLow: stop - 40,
+  });
+  assert.equal(bounced.state, "出場/停損");
+  assert.match(bounced.reason, /盤中硬停損/);
 });
