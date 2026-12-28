@@ -1,4 +1,16 @@
 const TAIPEI = "Asia/Taipei";
+const TAIPEI_PARTS = new Intl.DateTimeFormat("en-CA", {
+  timeZone: TAIPEI,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+  hourCycle: "h23",
+  weekday: "short",
+});
+const WEEKDAY: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
 export function taipeiParts(date = new Date()): {
   ymd: string;
@@ -7,25 +19,13 @@ export function taipeiParts(date = new Date()): {
   second: number;
   weekday: number;
 } {
-  const fmt = new Intl.DateTimeFormat("en-CA", {
-    timeZone: TAIPEI,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-    weekday: "short",
-  });
-  const parts = Object.fromEntries(fmt.formatToParts(date).map((p) => [p.type, p.value]));
-  const weekdayMap: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  const parts = Object.fromEntries(TAIPEI_PARTS.formatToParts(date).map((p) => [p.type, p.value]));
   return {
     ymd: `${parts.year}-${parts.month}-${parts.day}`,
     hour: Number(parts.hour),
     minute: Number(parts.minute),
     second: Number(parts.second),
-    weekday: weekdayMap[parts.weekday] ?? 0,
+    weekday: WEEKDAY[parts.weekday] ?? 0,
   };
 }
 

@@ -115,13 +115,15 @@ function bucketKey(bar: MinuteBar, size: number, session: SessionKind): string {
   return `${bar.tradeDate}|${bucketStart(bar, size, session)}`;
 }
 
+const BUCKET_CLOCK = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Taipei",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
 function bucketStart(bar: MinuteBar, size: number, session: SessionKind): number {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Taipei",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date(bar.time * 1000));
+  const parts = BUCKET_CLOCK.formatToParts(new Date(bar.time * 1000));
   const hour = Number(parts.find((p) => p.type === "hour")?.value);
   const minute = Number(parts.find((p) => p.type === "minute")?.value);
   const mins = hour * 60 + minute;

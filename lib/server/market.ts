@@ -870,13 +870,14 @@ async function loadLive(tradeDateGuess: string, fallbackContract: string): Promi
         return [] as MinuteBar[];
       })
     : [];
+  const nightClock = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Taipei",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
   const night = nightRaw.flatMap((bar) => {
-    const clock = new Intl.DateTimeFormat("en-GB", {
-      timeZone: "Asia/Taipei",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    }).format(new Date(bar.time * 1000)).replace(":", "");
+    const clock = nightClock.format(new Date(bar.time * 1000)).replace(":", "");
     const hm = Number(clock);
     if (!(hm >= 1500 || hm < 500)) return [];
     const cal = nightBarCalendarDate(nightEvening, clock);
