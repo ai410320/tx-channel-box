@@ -58,9 +58,41 @@ interface Frame {
   analysis: AnalysisResult;
 }
 
-function activeChannel(analysis: AnalysisResult): ChannelLine | null {
+/** Half an ATR. A rail set entirely beyond this distance from the last price is not usable. */
+const LEVEL_GUARD_ATR = 0.5;
+
+function channelHolds(channel: ChannelLine, asOf: number, close: number, atr: number): boolean {
+  const bounds = channelBounds(channel, asOf);
+  const tol = DEFAULT_PARAMS.touchTolAtr * (atr || 1);
+  return close >= bounds.lower - tol && close <= bounds.upper + tol;
+}
+
+function activeChannel(frame: Frame): ChannelLine | null {
+  const analysis = frame.analysis;
   if (!analysis.channels.length) return null;
-  return analysis.channels.find((channel) => channel.direction === analysis.direction) ?? analysis.channels[0];
+  const preferred = analysis.channels.find((channel) => channel.direction === analysis.direction) ?? null;
+  const asOf = frame.bars.length - 1;
+  const close = frame.bars[asOf]?.close;
+  if (close == null) return preferred ?? analysis.channels[0];
+  if (preferred && channelHolds(preferred, asOf, close, analysis.atr)) return preferred;
+  // Range leaves direction unmatched. Do not take the top score if that rail no longer holds the close.
+  const holding = analysis.channels.find((channel) => channelHolds(channel, asOf, close, analysis.atr));
+  if (holding) return holding;
+  return preferred ?? analysis.channels[0];
+}
+
+function levelsOffPrice(
+  last: number | null,
+  support: number | null,
+  resistance: number | null,
+  target: number | null,
+  atr: number,
+): boolean {
+  if (last == null || support == null || resistance == null || target == null || !(atr > 0)) return false;
+  const band = LEVEL_GUARD_ATR * atr;
+  const allBelow = last - support > band && last - resistance > band && last - target > band;
+  const allAbove = support - last > band && resistance - last > band && target - last > band;
+  return allBelow || allAbove;
 }
 
 function activeBox(analysis: AnalysisResult, asOf: number): BoxZone | null {
@@ -69,7 +101,7 @@ function activeBox(analysis: AnalysisResult, asOf: number): BoxZone | null {
 
 function levels(frame: Frame): { support: number | null; resistance: number | null; mid: number | null; lower: number | null; upper: number | null } {
   const asOf = frame.bars.length - 1;
-  const channel = activeChannel(frame.analysis);
+  const channel = activeChannel(frame);
   const box = activeBox(frame.analysis, asOf);
   if (channel) {
     const bounds = channelBounds(channel, asOf);
@@ -85,7 +117,7 @@ function brokeDown(frame: Frame): boolean {
   if (close == null) return false;
   const atr = frame.analysis.atr || 1;
   const br = DEFAULT_PARAMS.breakM * atr;
-  const channel = activeChannel(frame.analysis);
+  const channel = activeChannel(frame);
   if (channel && close < channelBounds(channel, asOf).lower - br) return true;
   const box = activeBox(frame.analysis, asOf);
   return Boolean(box && close < box.bottom - br);
@@ -163,6 +195,7 @@ export function decideAction(input: {
   settlementWeek: boolean;
   optionsBias: number | null;
   staleWarning: string | null;
+  stale?: boolean;
   computedAt?: string;
   session?: "full" | "day";
   now?: number;
@@ -175,8 +208,8 @@ export function decideAction(input: {
   const fast = closedFrame(input.fast, "5m", nowSec);
   const dailyBreak = brokeDown(daily);
   const hourlyBreak = brokeDown(hourly);
-  const dailyChannel = activeChannel(daily.analysis);
-  const hourlyChannel = activeChannel(hourly.analysis);
+  const dailyChannel = activeChannel(daily);
+  const hourlyChannel = activeChannel(hourly);
   let regime: MarketAction["direction"]["regime"] = "box";
   if (dailyBreak) regime = "break-down";
   else if (dailyChannel?.direction === "down" || (!dailyChannel && hourlyChannel?.direction === "down")) regime = "down";
@@ -254,6 +287,12 @@ export function decideAction(input: {
       : "價格不在支撐附近，也還沒有確認K棒。";
   }
 
+  if (state !== "出場/停損" && state !== "不做新多單" && levelsOffPrice(last, support, resistance, target1, atr)) {
+    state = "觀望";
+    size = "none";
+    reason = `支撐、壓力與目標都偏離最新價超過 ${LEVEL_GUARD_ATR} 倍 ATR，軌道位置不可用，先不給進出場判斷。`;
+  }
+
   const asOfBar = input.fast.bars.at(-1) ?? input.hourly.bars.at(-1) ?? fast.bars.at(-1) ?? hourly.bars.at(-1);
   const closedEnds = [
     fast.bars.at(-1) ? barEndUnix(fast.bars.at(-1)!, "5m") : null,
@@ -287,7 +326,7 @@ export function decideAction(input: {
     location,
     trigger,
     context: { settlementWeek: input.settlementWeek, optionsBias: input.optionsBias, sizeNote },
-    stale: Boolean(input.staleWarning),
+    stale: input.stale ?? Boolean(input.staleWarning),
     staleWarning: input.staleWarning,
     computedAt: input.computedAt ?? new Date().toISOString(),
     asOf: asOfBar ? asOfBar.tradeDate : null,

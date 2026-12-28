@@ -569,9 +569,20 @@ function snapshot(bars: Bar[], mode: EdgeMode, params: AnalysisParams, asOf: num
   return { direction, atr: atrNow, pivots, channels, boxes: built.boxes, forceUnit: built.forceUnit, oneToOne: built.oneToOne };
 }
 
-function activeChannel(snap: Snapshot): ChannelLine | null {
+function activeChannel(snap: Snapshot, bars: Bar[], asOf: number, params: AnalysisParams): ChannelLine | null {
   if (!snap.channels.length) return null;
-  const preferred = snap.channels.find((c) => c.direction === snap.direction);
+  const preferred = snap.channels.find((c) => c.direction === snap.direction) ?? null;
+  const close = bars[asOf]?.close;
+  if (close == null) return preferred ?? snap.channels[0];
+  const holds = (channel: ChannelLine) => {
+    const bounds = channelBounds(channel, asOf);
+    const tol = params.touchTolAtr * (snap.atr || 1);
+    return close >= bounds.lower - tol && close <= bounds.upper + tol;
+  };
+  if (preferred && holds(preferred)) return preferred;
+  // A range has no preferred direction. Keep the rail set that still holds the close.
+  const holding = snap.channels.find(holds);
+  if (holding) return holding;
   return preferred ?? snap.channels[0];
 }
 
@@ -580,7 +591,7 @@ function hintsAt(bars: Bar[], snap: Snapshot, params: AnalysisParams, asOf: numb
   const bar = bars[asOf];
   const tol = params.touchTolAtr * snap.atr;
   const br = params.breakM * snap.atr;
-  const ch = activeChannel(snap);
+  const ch = activeChannel(snap, bars, asOf, params);
   if (ch) {
     const { lower, upper } = channelBounds(ch, asOf);
     if (bar.close < lower - br) {
@@ -908,7 +919,7 @@ function entrySetup(bars: Bar[], snap: Snapshot, params: AnalysisParams, i: numb
     });
   }
 
-  const ch = activeChannel(snap);
+  const ch = activeChannel(snap, bars, i, params);
   if (!ch) return null;
   const { lower, upper } = channelBounds(ch, i);
   if (bar.close < lower - br || bar.close > upper + br) return null;
@@ -924,7 +935,7 @@ function entrySetup(bars: Bar[], snap: Snapshot, params: AnalysisParams, i: numb
 function swingEntry(bars: Bar[], snap: Snapshot, params: AnalysisParams, i: number): Setup | null {
   const bar = bars[i];
   const atr = snap.atr || 1;
-  const ch = activeChannel(snap);
+  const ch = activeChannel(snap, bars, i, params);
   if (ch) {
     const { lower, upper } = channelBounds(ch, i);
     if (upper <= bar.close) return null;
@@ -1092,7 +1103,7 @@ function classifyState(
   params: AnalysisParams,
   asOf: number,
 ): { label: "趨勢向上" | "趨勢向下" | "盤整"; reason: string } {
-  const ch = activeChannel(snap);
+  const ch = activeChannel(snap, bars, asOf, params);
   const close = bars[asOf].close;
   const atr = snap.atr || 1;
   const look = Math.min(12, asOf);
@@ -1173,7 +1184,7 @@ function describeSituation(
   const atr = snap.atr || 1;
   const tol = params.touchTolAtr * atr;
   const br = params.breakM * atr;
-  const ch = activeChannel(snap);
+  const ch = activeChannel(snap, bars, asOf, params);
   const box = [...snap.boxes].reverse().find((b) => (b.kind === "range" || b.kind === "pullback") && b.i2 >= asOf - 12) ?? null;
   const levels: { price: number; name: string }[] = [];
   if (ch) {

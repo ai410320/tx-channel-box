@@ -10,7 +10,7 @@ import type { BarSnapshot } from "../lib/server/snapshot";
 test("fallback notice names the saved date and the last bar", () => {
   assert.equal(
     fallbackNotice("2026-12-24", "2026-12-24 13:45"),
-    "期交所下載失敗，目前使用 2026-12-24 前的存檔資料。最後一根 2026-12-24 13:45。",
+    "期交所歷史行情下載失敗，歷史 K 棒先用 2026-12-24 前的存檔。最後一根 2026-12-24 13:45。",
   );
 });
 

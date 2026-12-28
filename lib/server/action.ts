@@ -1,8 +1,9 @@
 import { analyzeFrame, completedBars, decideAction, type MarketAction } from "../action";
 import { isFallbackNotice } from "../fallback";
+import { isTradingHours } from "../time";
 import { loadMarket } from "./market";
 import { loadPositioning } from "./positioning";
-import type { MarketSession } from "../types";
+import type { Bar, MarketSession } from "../types";
 
 const actionCache = new Map<string, { at: number; action: MarketAction }>();
 const frameCache = new Map<string, { daily: ReturnType<typeof analyzeFrame>; hourly: ReturnType<typeof analyzeFrame> }>();
@@ -10,6 +11,14 @@ const actionInflight = new Map<string, Promise<MarketAction>>();
 
 function pause(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve));
+}
+
+/** Live 5-minute bars are current when the newest bucket started within 20 minutes. */
+function barsAreCurrent(last: Bar | undefined, nowSec: number): boolean {
+  if (!last) return false;
+  if (!isTradingHours(new Date(nowSec * 1000))) return true;
+  const age = nowSec - last.time;
+  return age >= 0 && age <= 20 * 60;
 }
 
 export async function loadAction(session: MarketSession): Promise<MarketAction> {
@@ -52,6 +61,7 @@ async function computeAction(session: MarketSession): Promise<MarketAction> {
   }
   const priceWarning = [...fast.warnings, ...hourly.warnings, ...daily.warnings].find((item) => isFallbackNotice(item)) ?? null;
   const warning = [priceWarning, positioningWarning].filter(Boolean).join(" ") || null;
+  const priceStale = !barsAreCurrent(fast.bars.at(-1) ?? hourly.bars.at(-1), nowSec);
   const frameKey = `${session}|${dailyBars.at(-1)?.time ?? 0}|${hourlyBars.at(-1)?.time ?? 0}|${fastBars.at(-1)?.time ?? 0}`;
   const cachedFrames = frameCache.get(frameKey);
   await pause();
@@ -67,6 +77,7 @@ async function computeAction(session: MarketSession): Promise<MarketAction> {
     settlementWeek,
     optionsBias,
     staleWarning: warning,
+    stale: priceStale || Boolean(positioningWarning),
     session: session === "day" ? "day" : "full",
     now: nowSec,
     liveLast,

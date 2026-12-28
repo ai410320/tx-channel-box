@@ -334,3 +334,53 @@ test("intrabar hard stop needs price beyond the stop by 1 ATR", () => {
   assert.equal(bounced.state, "出場/停損");
   assert.match(bounced.reason, /盤中硬停損/);
 });
+
+test("range keeps the channel that still holds the close", () => {
+  const daily = frame(Array(24).fill(38100), "down", 36000, 2000);
+  const hourly = frame(Array(24).fill(38190), "up", 38100, 3000);
+  hourly.analysis.direction = "range";
+  hourly.analysis.channels = [
+    channel("down", 36387, 1442),
+    channel("up", 38107, 3023),
+  ];
+  hourly.analysis.channels[0].score = 38.3;
+  hourly.analysis.channels[1].score = 38.1;
+  const fast = frame(Array(24).fill(38090), "up", 38100, 3000);
+  const action = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: "期交所歷史行情下載失敗，歷史 K 棒先用 2026-12-24 前的存檔。最後一根 2026-12-28 11:10。",
+    stale: false,
+    computedAt: "2026-12-28T03:15:00.000Z",
+    liveLast: 38097,
+  });
+  assert.equal(action.prices.support, 38107);
+  assert.equal(action.prices.resistance, 41130);
+  assert.notEqual(action.state, "到目標減碼");
+  assert.equal(action.stale, false);
+  assert.match(action.staleWarning ?? "", /歷史行情下載失敗/);
+});
+
+test("levels entirely below the last price do not emit a trade state", () => {
+  const daily = frame(Array(24).fill(38100), "down", 36000, 2000);
+  const hourly = frame(Array(24).fill(38100), "down", 36387, 1442);
+  const fast = frame(Array(24).fill(38100), "down", 36387, 1442);
+  const action = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-28T03:15:00.000Z",
+    liveLast: 38126,
+  });
+  assert.equal(action.state, "觀望");
+  assert.equal(action.size, "none");
+  assert.match(action.reason, /軌道位置不可用/);
+  assert.equal(action.prices.support, 36387);
+  assert.equal(action.prices.resistance, 37829);
+});
