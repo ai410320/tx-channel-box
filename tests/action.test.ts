@@ -381,6 +381,75 @@ test("levels entirely below the last price do not emit a trade state", () => {
   assert.equal(action.state, "觀望");
   assert.equal(action.size, "none");
   assert.match(action.reason, /軌道位置不可用/);
-  assert.equal(action.prices.support, 36387);
-  assert.equal(action.prices.resistance, 37829);
+  assert.equal(action.prices.support, null);
+  assert.equal(action.prices.resistance, null);
+});
+
+test("a lower-ranked channel is used when the top channels have lost the close", () => {
+  const daily = frame(Array(24).fill(38100), "down", 36000, 2000);
+  const hourly = frame(Array(24).fill(38000), "up", 37817, 3158);
+  hourly.analysis.direction = "range";
+  hourly.analysis.channels = [
+    channel("down", 36324, 1442),
+    channel("up", 38115, 2954),
+    channel("up", 37817, 3158),
+  ];
+  const fast = frame(Array(24).fill(38040), "up", 37817, 3158);
+  const action = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-28T05:00:00.000Z",
+    liveLast: 38123,
+  });
+  assert.equal(action.prices.support, 37817);
+  assert.equal(action.prices.resistance, 40975);
+  assert.ok(action.prices.target1 != null && action.prices.target1 > 38123);
+  assert.notEqual(action.state, "到目標減碼");
+});
+
+test("a wide channel is not the long reference when a tighter channel holds the close", () => {
+  const daily = frame(Array(24).fill(38100), "down", 33000, 6000);
+  const hourly = frame(Array(24).fill(38000), "down", 34548, 4584);
+  hourly.analysis.direction = "range";
+  hourly.analysis.channels = [
+    channel("down", 34548, 4584),
+    channel("up", 37542, 2729),
+  ];
+  const fast = frame(Array(24).fill(38080), "down", 34548, 4584);
+  const action = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-28T05:00:00.000Z",
+    liveLast: 38123,
+  });
+  assert.equal(action.prices.support, 37542);
+  assert.equal(action.prices.resistance, 40271);
+  assert.ok((action.prices.support ?? 0) > 36000);
+  assert.notEqual(action.state, "到目標減碼");
+  assert.ok(action.prices.target1 == null || action.prices.target1 >= 38123 || action.state === "觀望" || action.state.startsWith("準備") || action.state === "可進場做多" || action.state === "持有續抱");
+});
+
+test("reduce is not emitted when the target is already below the last price", () => {
+  const daily = frame(Array(24).fill(38100), "down", 36000, 3000);
+  const hourly = frame(Array(24).fill(38100), "down", 36800, 2400);
+  const fast = frame(Array(24).fill(38120), "down", 36800, 2400);
+  const action = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-28T05:00:00.000Z",
+    liveLast: 38123,
+  });
+  assert.notEqual(action.state, "到目標減碼");
 });

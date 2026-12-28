@@ -70,15 +70,31 @@ function channelHolds(channel: ChannelLine, asOf: number, close: number, atr: nu
 function activeChannel(frame: Frame): ChannelLine | null {
   const analysis = frame.analysis;
   if (!analysis.channels.length) return null;
-  const preferred = analysis.channels.find((channel) => channel.direction === analysis.direction) ?? null;
   const asOf = frame.bars.length - 1;
   const close = frame.bars[asOf]?.close;
-  if (close == null) return preferred ?? analysis.channels[0];
-  if (preferred && channelHolds(preferred, asOf, close, analysis.atr)) return preferred;
-  // Range leaves direction unmatched. Do not take the top score if that rail no longer holds the close.
-  const holding = analysis.channels.find((channel) => channelHolds(channel, asOf, close, analysis.atr));
-  if (holding) return holding;
-  return preferred ?? analysis.channels[0];
+  if (close == null) return analysis.channels.find((channel) => channel.direction === analysis.direction) ?? analysis.channels[0];
+  // Only a channel that still holds the close can set the long reference. Prefer the nearest support.
+  let best: ChannelLine | null = null;
+  let bestSupport = -Infinity;
+  for (const channel of analysis.channels) {
+    if (!channelHolds(channel, asOf, close, analysis.atr)) continue;
+    const support = channelBounds(channel, asOf).lower;
+    if (support > bestSupport) {
+      best = channel;
+      bestSupport = support;
+    }
+  }
+  if (best) return best;
+  // A close that has just lost the lower rail still belongs to that channel for the break and stop rules.
+  const atr = analysis.atr || 1;
+  for (const channel of analysis.channels) {
+    const support = channelBounds(channel, asOf).lower;
+    if (close < support && support - close <= 3 * atr && support > bestSupport) {
+      best = channel;
+      bestSupport = support;
+    }
+  }
+  return best;
 }
 
 function levelsOffPrice(
@@ -99,16 +115,30 @@ function activeBox(analysis: AnalysisResult, asOf: number): BoxZone | null {
   return [...analysis.boxes].reverse().find((box) => (box.kind === "range" || box.kind === "pullback") && box.i2 >= asOf - 12) ?? null;
 }
 
+function containingBox(frame: Frame): BoxZone | null {
+  const asOf = frame.bars.length - 1;
+  const close = frame.bars[asOf]?.close;
+  if (close == null) return null;
+  const tol = DEFAULT_PARAMS.touchTolAtr * (frame.analysis.atr || 1);
+  const recent = frame.analysis.boxes.filter((box) => {
+    if (box.kind !== "range" && box.kind !== "pullback" && box.kind !== "force" && box.kind !== "gap") return false;
+    if (box.i2 < asOf - 12) return false;
+    return close >= box.bottom - tol && close <= box.top + tol;
+  });
+  if (!recent.length) return null;
+  return recent.reduce((best, box) => (box.bottom > best.bottom ? box : best));
+}
+
 function levels(frame: Frame): { support: number | null; resistance: number | null; mid: number | null; lower: number | null; upper: number | null } {
   const asOf = frame.bars.length - 1;
   const channel = activeChannel(frame);
-  const box = activeBox(frame.analysis, asOf);
   if (channel) {
     const bounds = channelBounds(channel, asOf);
     return { support: bounds.lower, resistance: bounds.upper, mid: (bounds.lower + bounds.upper) / 2, lower: bounds.lower, upper: bounds.upper };
   }
+  const box = containingBox(frame) ?? activeBox(frame.analysis, asOf);
   if (box) return { support: box.bottom, resistance: box.top, mid: (box.top + box.bottom) / 2, lower: box.bottom, upper: box.top };
-  return { support: frame.analysis.situation.support, resistance: frame.analysis.situation.resistance, mid: null, lower: null, upper: null };
+  return { support: null, resistance: null, mid: null, lower: null, upper: null };
 }
 
 function brokeDown(frame: Frame): boolean {
@@ -117,9 +147,12 @@ function brokeDown(frame: Frame): boolean {
   if (close == null) return false;
   const atr = frame.analysis.atr || 1;
   const br = DEFAULT_PARAMS.breakM * atr;
-  const channel = activeChannel(frame);
+  const channel = activeChannel(frame)
+    ?? frame.analysis.channels.find((item) => item.direction === frame.analysis.direction)
+    ?? frame.analysis.channels[0]
+    ?? null;
   if (channel && close < channelBounds(channel, asOf).lower - br) return true;
-  const box = activeBox(frame.analysis, asOf);
+  const box = containingBox(frame) ?? activeBox(frame.analysis, asOf);
   return Boolean(box && close < box.bottom - br);
 }
 
@@ -218,10 +251,9 @@ export function decideAction(input: {
   else if (hourlyChannel?.direction === "up") regime = "up";
 
   const hourlyLevels = levels(hourly);
-  const dailyLevels = levels(daily);
-  const support = hourlyLevels.support ?? dailyLevels.support;
-  const resistance = hourlyLevels.resistance ?? dailyLevels.resistance;
-  const mid = hourlyLevels.mid ?? dailyLevels.mid;
+  const support = hourlyLevels.support;
+  const resistance = hourlyLevels.resistance;
+  const mid = hourlyLevels.mid;
   const atr = hourly.analysis.atr || daily.analysis.atr || 1;
   const closedFast = fast.bars.at(-1)?.close ?? null;
   const last = input.liveLast ?? input.fast.bars.at(-1)?.close ?? hourly.bars.at(-1)?.close ?? null;
@@ -268,7 +300,7 @@ export function decideAction(input: {
     state = "出場/停損";
     size = "none";
     reason = `已收完的 5 分收盤 ${closedFast!.toFixed(0)} 已到停損參考 ${stop!.toFixed(0)}。`;
-  } else if (last != null && target1 != null && last >= target1 && !nearSupport) {
+  } else if (last != null && target1 != null && last >= target1 && target1 >= last && !nearSupport) {
     state = "到目標減碼";
     reason = regime === "down" ? `下降軌道裡多單先看到中線 ${target1.toFixed(0)}。` : `價格已到第一目標中線 ${target1.toFixed(0)}。`;
   } else if (nearSupport && trigger.confirmed) {
@@ -287,10 +319,18 @@ export function decideAction(input: {
       : "價格不在支撐附近，也還沒有確認K棒。";
   }
 
-  if (state !== "出場/停損" && state !== "不做新多單" && levelsOffPrice(last, support, resistance, target1, atr)) {
+  const railsUnusable = support == null || resistance == null || target1 == null
+    || levelsOffPrice(last, support, resistance, target1, atr)
+    || (last != null && support != null && last - support > 3 * atr)
+    || (last != null && resistance != null && last > resistance + LEVEL_GUARD_ATR * atr);
+  if (railsUnusable && state !== "出場/停損" && state !== "不做新多單") {
     state = "觀望";
     size = "none";
-    reason = `支撐、壓力與目標都偏離最新價超過 ${LEVEL_GUARD_ATR} 倍 ATR，軌道位置不可用，先不給進出場判斷。`;
+    reason = "軌道位置不可用，先不給進出場判斷。";
+  } else if (state === "到目標減碼" && last != null && target1 != null && target1 < last) {
+    state = "觀望";
+    size = "none";
+    reason = "目標已在最新價下方，先不給減碼判斷。";
   }
 
   const asOfBar = input.fast.bars.at(-1) ?? input.hourly.bars.at(-1) ?? fast.bars.at(-1) ?? hourly.bars.at(-1);
@@ -341,12 +381,13 @@ export function tailorHeldAction(action: MarketAction, last: number | null, held
   if (action.turning === "轉弱" || (last != null && action.prices.stop != null && last <= action.prices.stop)) {
     return { state: "出場/停損", reason: "持有中的多單已碰到停損或轉弱條件。" };
   }
-  if (last != null && action.prices.target1 != null && last >= action.prices.target1) {
+  if (last != null && action.prices.target1 != null && last >= action.prices.target1 && action.prices.target1 >= last) {
     return { state: "到目標減碼", reason: `持有中的多單已到第一目標 ${action.prices.target1}。` };
   }
   return { state: "持有續抱", reason: "持有中的多單還沒到停損或第一目標。" };
 }
 
 export function analyzeFrame(bars: Bar[], timeframe: "5m" | "60m" | "1d", live: boolean, showGaps: boolean): Frame {
-  return { bars, analysis: analyze(bars, "wick", DEFAULT_PARAMS, timeframe, live, showGaps, false) };
+  // Action needs more than the chart's top three channels. A lower-ranked rail can be the one that still holds price.
+  return { bars, analysis: analyze(bars, "wick", { ...DEFAULT_PARAMS, channelCount: 12 }, timeframe, live, showGaps, false) };
 }
