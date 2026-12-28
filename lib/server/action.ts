@@ -48,7 +48,7 @@ async function computeAction(session: MarketSession): Promise<MarketAction> {
   let optionsBias: number | null = null;
   let positioningWarning: string | null = null;
   try {
-    const positioning = await loadPositioning();
+    const positioning = await loadPositioning(0);
     settlementWeek = positioning.signals.some((signal) => signal.id === "settlement" && signal.light === "amber");
     optionsBias = positioning.latest.bias;
     if (positioning.stale) positioningWarning = positioning.warnings[0] ?? `籌碼資料是 ${positioning.asOf} 的存檔。`;

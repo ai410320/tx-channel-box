@@ -429,16 +429,24 @@ async function refreshPositioning(): Promise<PositioningPayload> {
   }
 }
 
-export async function loadPositioning(): Promise<PositioningPayload> {
-  if (payloadCache && Date.now() - payloadCache.at < 10 * 60 * 1000) return payloadCache.payload;
-  if (!positioningInflight) {
-    positioningInflight = refreshPositioning().finally(() => {
-      positioningInflight = null;
+function startPositioningRefresh(): void {
+  if (positioningInflight) return;
+  positioningInflight = new Promise<PositioningPayload>((resolve, reject) => {
+    setImmediate(() => {
+      refreshPositioning().then(resolve, reject);
     });
-  }
+  }).finally(() => {
+    positioningInflight = null;
+  });
+}
+
+export async function loadPositioning(waitMs = 1500): Promise<PositioningPayload> {
+  if (payloadCache && Date.now() - payloadCache.at < 10 * 60 * 1000) return payloadCache.payload;
+  startPositioningRefresh();
+  if (waitMs <= 0) return payloadCache?.payload ?? savedPositioning();
   const refreshed = await Promise.race([
-    positioningInflight.then((payload) => payload, () => null),
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), 800)),
+    positioningInflight!.then((payload) => payload, () => null),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), waitMs)),
   ]);
   if (refreshed) return refreshed;
   return payloadCache?.payload ?? savedPositioning();
