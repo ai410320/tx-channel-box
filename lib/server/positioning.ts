@@ -70,6 +70,7 @@ export interface PositioningPayload {
 
 let seedCache: SeedFile | null = null;
 let payloadCache: { at: number; payload: PositioningPayload } | null = null;
+let positioningInflight: Promise<PositioningPayload> | null = null;
 
 function loadSeed(): SeedFile {
   if (seedCache) return seedCache;
@@ -104,12 +105,17 @@ async function fetchJson(path: string): Promise<unknown> {
     signal: AbortSignal.timeout(5000),
   });
   if (!res.ok) throw new Error(`下載失敗 ${res.status} ${path}`);
-  return Promise.race([
-    res.json(),
-    new Promise((_, reject) => {
-      setTimeout(() => reject(new Error(`逾時 ${path}`)), 5000);
-    }),
-  ]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      res.json(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`逾時 ${path}`)), 5000);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function mergeDays(base: PositioningDay[], extra: PositioningDay[]): PositioningDay[] {
@@ -355,36 +361,23 @@ function priceContext(nightRows: NightRow[], live: PositioningDay | null): {
   };
 }
 
-export async function loadPositioning(): Promise<PositioningPayload> {
-  if (payloadCache && Date.now() - payloadCache.at < 10 * 60 * 1000) return payloadCache.payload;
+function buildPositioningPayload(liveDay: PositioningDay | null, warnings: string[], stale: boolean, source: string): PositioningPayload {
   const seed = loadSeed();
   const archive = loadArchive();
   let days = mergeDays(seed.days, archive.days);
+  if (liveDay) days = mergeDays(days, [liveDay]);
   const nightRows = mergeNight(seed.night ?? [], archive.night);
-  const warnings: string[] = [];
-  let stale = false;
-  let source = `存檔 ${seed.through}`;
-  let liveDay: PositioningDay | null = null;
-  try {
-    const live = await fetchLiveDay();
-    liveDay = live.day;
-    days = mergeDays(days, [live.day]);
-    warnings.push(...live.warnings);
-    source = `期交所 OpenAPI ${live.day.date}`;
-  } catch (err) {
-    stale = true;
-    warnings.push(`籌碼資料暫時讀不到，改用 ${days.at(-1)?.date ?? seed.through} 的存檔。${err instanceof Error ? ` ${err.message}` : ""}`);
-  }
   const latest = days.at(-1);
   if (!latest) throw new Error("沒有籌碼存檔");
   const nightAsOf = nightRows.at(-1)?.date ?? null;
   const nightStale = !nightAsOf || nightAsOf < latest.date;
+  const notes = [...warnings];
   if (nightStale) {
-    warnings.push(`夜盤法人交易只到 ${nightAsOf ?? "尚無資料"}。官網夜盤頁目前讀不到，沒有補估。`);
+    notes.push(`夜盤法人交易只到 ${nightAsOf ?? "尚無資料"}。官網夜盤頁目前讀不到，沒有補估。`);
   }
   const sessionDate = sessionDateFor();
   const prices = priceContext(nightRows, liveDay);
-  const payload: PositioningPayload = {
+  return {
     asOf: latest.date,
     sessionDate,
     stale,
@@ -400,8 +393,53 @@ export async function loadPositioning(): Promise<PositioningPayload> {
     nightHistory: nightRows,
     closes: prices.closes,
     nightVolumes: prices.nightVolumes,
-    warnings,
+    warnings: notes,
   };
-  payloadCache = { at: Date.now(), payload };
-  return payload;
+}
+
+function savedPositioning(): PositioningPayload {
+  const seed = loadSeed();
+  const archive = loadArchive();
+  const days = mergeDays(seed.days, archive.days);
+  return buildPositioningPayload(
+    null,
+    [`籌碼資料暫時讀不到，改用 ${days.at(-1)?.date ?? seed.through} 的存檔。`],
+    true,
+    `存檔 ${seed.through}`,
+  );
+}
+
+async function refreshPositioning(): Promise<PositioningPayload> {
+  const seed = loadSeed();
+  try {
+    const live = await fetchLiveDay();
+    const payload = buildPositioningPayload(live.day, live.warnings, false, `期交所 OpenAPI ${live.day.date}`);
+    payloadCache = { at: Date.now(), payload };
+    return payload;
+  } catch (err) {
+    const days = mergeDays(seed.days, loadArchive().days);
+    const payload = buildPositioningPayload(
+      null,
+      [`籌碼資料暫時讀不到，改用 ${days.at(-1)?.date ?? seed.through} 的存檔。${err instanceof Error ? ` ${err.message}` : ""}`],
+      true,
+      `存檔 ${seed.through}`,
+    );
+    payloadCache = { at: Date.now(), payload };
+    return payload;
+  }
+}
+
+export async function loadPositioning(): Promise<PositioningPayload> {
+  if (payloadCache && Date.now() - payloadCache.at < 10 * 60 * 1000) return payloadCache.payload;
+  if (!positioningInflight) {
+    positioningInflight = refreshPositioning().finally(() => {
+      positioningInflight = null;
+    });
+  }
+  const refreshed = await Promise.race([
+    positioningInflight.then((payload) => payload, () => null),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 800)),
+  ]);
+  if (refreshed) return refreshed;
+  return payloadCache?.payload ?? savedPositioning();
 }
