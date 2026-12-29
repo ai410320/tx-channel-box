@@ -692,6 +692,53 @@ test("chip date is the previous trading day and ignores the trade date", () => {
   assert.equal(blocked.chipConfirmed, false);
 });
 
+test("night bars around 15:00 use the latest published day before the next trade date", () => {
+  // 12/29 15:00 night bars belong to trade date 12/30. TAIFEX has not published 12/29 yet.
+  const chip = chipFromHistory([
+    { date: "2026-12-24", foreignTx: -99484, retailMtxNet: 5099 },
+    { date: "2026-12-28", foreignTx: -98632, retailMtxNet: 5295 },
+    { date: "2026-12-30", foreignTx: 100, retailMtxNet: -800 },
+  ], "2026-12-30");
+  assert.equal(chip.date, "2026-12-28");
+  assert.equal(chip.foreignFuturesChg, 852);
+  assert.equal(chip.mtxRetailNet, 5295);
+  assert.equal(chip.chipConfirmed, true);
+  assert.equal(chip.available, true);
+});
+
+test("after the evening publish, night bars use that day's chip row and still ignore the trade date", () => {
+  const chip = chipFromHistory([
+    { date: "2026-12-24", foreignTx: -99484, retailMtxNet: 5099 },
+    { date: "2026-12-28", foreignTx: -98632, retailMtxNet: 5295 },
+    { date: "2026-12-29", foreignTx: -98000, retailMtxNet: -120 },
+    { date: "2026-12-30", foreignTx: 8000, retailMtxNet: -900 },
+  ], "2026-12-30");
+  assert.equal(chip.date, "2026-12-29");
+  assert.equal(chip.foreignFuturesChg, 632);
+  assert.equal(chip.mtxRetailNet, -120);
+  assert.equal(chip.chipConfirmed, true);
+});
+
+test("missing chip data stays unavailable and does not block a confirmed support long", () => {
+  const chip = chipFromHistory([{ date: "2026-12-30", foreignTx: -1, retailMtxNet: 1 }], "2026-12-30");
+  assert.equal(chip.date, null);
+  assert.equal(chip.available, false);
+  assert.equal(chip.chipConfirmed, false);
+  const frames = supportEntry();
+  const action = decideAction({
+    ...frames,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    liveLast: 38018,
+    chip,
+  });
+  assert.equal(action.state, "可進場做多");
+  assert.match(action.reason, /籌碼資料缺/);
+  assert.doesNotMatch(action.reason, /籌碼未配合/);
+});
+
+
 test("down regime blocks a new long unless the 60-day deduct turns bullish", () => {
   const flat = Array(70).fill(38020);
   const daily = frame(flat, "down", 38000, 400);
