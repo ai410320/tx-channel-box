@@ -224,7 +224,7 @@ export function Terminal() {
 
   return (
     <div className="app">
-      <ActionPanel action={action} held={Boolean(markedHeld)} last={lastBar?.close ?? null} session={session === "day" ? "day" : "full"} />
+      <ActionPanel action={action} held={Boolean(markedHeld)} last={lastBar?.close ?? null} session={session === "day" ? "day" : "full"} entry={markedHeld?.entry ?? null} />
       <header className="top">
         <div className="brand">
           台指期軌道框型

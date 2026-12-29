@@ -1,6 +1,7 @@
 import { analyzeFrame, completedBars, decideAction, type MarketAction } from "../action";
+import { chipFromHistory } from "../chipFilter";
 import { isFallbackNotice } from "../fallback";
-import { isTradingHours } from "../time";
+import { isTradingHours, taipeiParts } from "../time";
 import { loadMarket } from "./market";
 import { loadPositioning } from "./positioning";
 import type { Bar, MarketSession } from "../types";
@@ -46,19 +47,23 @@ async function computeAction(session: MarketSession): Promise<MarketAction> {
   const liveLast = liveBar?.close ?? null;
   const liveLow = liveBar && fastBars.at(-1)?.time !== liveBar.time ? liveBar.low : null;
   const cacheKey = `${session}|${fastBars.at(-1)?.time ?? 0}|${hourlyBars.at(-1)?.time ?? 0}|${dailyBars.at(-1)?.time ?? 0}|${liveLast ?? ""}|${liveLow ?? ""}|${fast.warnings[0] ?? ""}`;
-  const cached = actionCache.get(cacheKey);
-  if (cached && Date.now() - cached.at < 20000) return cached.action;
   let settlementWeek = false;
   let optionsBias: number | null = null;
   let positioningWarning: string | null = null;
+  const tradeDate = fast.bars.at(-1)?.tradeDate ?? hourly.bars.at(-1)?.tradeDate ?? daily.bars.at(-1)?.tradeDate ?? taipeiParts().ymd;
+  let chip = chipFromHistory([], tradeDate);
   try {
     const positioning = await loadPositioning(0);
     settlementWeek = positioning.signals.some((signal) => signal.id === "settlement" && signal.light === "amber");
     optionsBias = positioning.latest.bias;
+    chip = chipFromHistory(positioning.history, tradeDate);
     if (positioning.stale) positioningWarning = positioning.warnings[0] ?? `籌碼資料是 ${positioning.asOf} 的存檔。`;
   } catch {
     positioningWarning = "籌碼資料讀不到，部位建議沒有套用結算週與選擇權偏多。";
   }
+  const cacheChip = `${chip.date ?? ""}|${chip.foreignFuturesChg ?? ""}|${chip.mtxRetailNet ?? ""}|${chip.available ? 1 : 0}`;
+  const cachedWithChip = actionCache.get(`${cacheKey}|${cacheChip}`);
+  if (cachedWithChip && Date.now() - cachedWithChip.at < 20000) return cachedWithChip.action;
   const priceWarning = [...fast.warnings, ...hourly.warnings, ...daily.warnings].find((item) => isFallbackNotice(item)) ?? null;
   const warning = [priceWarning, positioningWarning].filter(Boolean).join(" ") || null;
   const priceStale = !barsAreCurrent(fast.bars.at(-1) ?? hourly.bars.at(-1), nowSec);
@@ -82,7 +87,8 @@ async function computeAction(session: MarketSession): Promise<MarketAction> {
     now: nowSec,
     liveLast,
     liveLow,
+    chip,
   });
-  actionCache.set(cacheKey, { at: Date.now(), action });
+  actionCache.set(`${cacheKey}|${cacheChip}`, { at: Date.now(), action });
   return action;
 }

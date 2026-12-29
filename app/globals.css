@@ -120,6 +120,11 @@ button { cursor: pointer; }
 .action-reason, .action-turn { margin: 4px 0 0; font-size: 14px; line-height: 1.4; }
 .action-turn { color: var(--amber); }
 .action-prices { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; font-size: 13px; }
+.action-rules { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.action-rules div { background: #12181e; border: 1px solid var(--line); border-radius: 8px; padding: 8px; min-width: 0; }
+.action-rules b, .action-rules span { display: block; overflow-wrap: anywhere; }
+.action-rules b { font-size: 13px; }
+.action-rules span { color: var(--muted); font-size: 12px; line-height: 1.4; margin-top: 2px; }
 .signals { margin-bottom: 8px; }
 .signals-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: baseline; }
 .signals-head a { color: var(--blue); }
@@ -176,6 +181,7 @@ button { cursor: pointer; }
   .now-grid { grid-template-columns: 1fr; }
   .now-grid b { font-size: 16px; }
   .hold-form { grid-template-columns: 1fr 1fr; }
+  .action-rules { grid-template-columns: 1fr; }
   .params input, .side button { min-height: 44px; }
   .statgrid { grid-template-columns: 1fr 1fr; }
 }
@@ -189,6 +195,7 @@ button { cursor: pointer; }
   .rule-switch button { flex: 1 1 100%; }
   .hold-form { grid-template-columns: 1fr 1fr; }
   .hold-actions { grid-column: 1 / -1; }
+  .action-rules { grid-template-columns: 1fr; }
   .controls { gap: 8px; }
   .seg { flex: 0 1 auto; }
   .seg button { flex: 1 0 auto; }

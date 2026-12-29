@@ -21,10 +21,34 @@ export interface ActionPrices {
   target2: number | null;
 }
 
+export interface ActionChip {
+  foreignFuturesChg: number | null;
+  mtxRetailNet: number | null;
+  chipConfirmed: boolean;
+  date: string | null;
+}
+
+export interface ActionDeduct {
+  ma20Bullish: boolean;
+  ma60Bullish: boolean;
+  ma20Deducts: number[];
+  ma60Deducts: number[];
+}
+
 export interface ActionContext {
   settlementWeek: boolean;
   optionsBias: number | null;
   sizeNote: string;
+  chip: ActionChip;
+  deduct: ActionDeduct;
+}
+
+export interface ChipDecision {
+  foreignFuturesChg: number | null;
+  mtxRetailNet: number | null;
+  chipConfirmed: boolean;
+  date: string | null;
+  available: boolean;
 }
 
 export interface MarketAction {
@@ -51,6 +75,7 @@ export interface MarketAction {
 export interface HeldAction {
   state: ActionState;
   reason: string;
+  stop: number | null;
 }
 
 interface Frame {
@@ -248,6 +273,31 @@ function round(n: number | null): number | null {
   return n == null || !Number.isFinite(n) ? null : Math.round(n);
 }
 
+/** Next five closes that drop out of the N-day average, starting at dailyBars[t-N+1]. */
+export function maDeducts(bars: Bar[], length: number): number[] {
+  const t = bars.length - 1;
+  if (t < 0 || bars.length < length) return [];
+  const out: number[] = [];
+  for (let step = 1; step <= 5; step++) {
+    const index = t - length + step;
+    if (index < 0 || index > t) return [];
+    out.push(bars[index].close);
+  }
+  return out;
+}
+
+export function maDeductBullish(bars: Bar[], length: number): boolean {
+  const deducts = maDeducts(bars, length);
+  const close = bars.at(-1)?.close;
+  if (deducts.length !== 5 || close == null) return false;
+  return deducts.filter((value) => value < close).length >= 4;
+}
+
+function chipBlocks(chip: ChipDecision | undefined): "block" | "missing" | "pass" {
+  if (!chip || !chip.available) return "missing";
+  return chip.chipConfirmed ? "pass" : "block";
+}
+
 export function decideAction(input: {
   daily: Frame;
   hourly: Frame;
@@ -261,6 +311,7 @@ export function decideAction(input: {
   now?: number;
   liveLast?: number | null;
   liveLow?: number | null;
+  chip?: ChipDecision;
 }): MarketAction {
   const nowSec = input.now ?? Math.floor((input.computedAt ? Date.parse(input.computedAt) : Date.now()) / 1000);
   const daily = closedFrame(input.daily, "1d", nowSec);
@@ -303,13 +354,21 @@ export function decideAction(input: {
   const closedStopHit = closedFast != null && stop != null && closedFast <= stop;
 
   const biasNegative = input.optionsBias != null && input.optionsBias < 0;
-  const reduce = regime === "down" || input.settlementWeek || biasNegative;
+  const ma20Deducts = maDeducts(daily.bars, 20);
+  const ma60Deducts = maDeducts(daily.bars, 60);
+  const ma20Bullish = maDeductBullish(daily.bars, 20);
+  const ma60Bullish = maDeductBullish(daily.bars, 60);
+  const downFull = ma20Bullish && input.optionsBias != null && input.optionsBias >= 0 && !input.settlementWeek;
+  const reduce = regime === "down" ? !downFull : input.settlementWeek || biasNegative;
   let size: MarketAction["size"] = reduce ? "half" : "full";
   const sizeBits: string[] = [];
-  if (regime === "down") sizeBits.push("下降軌道，只看到中線並減半");
+  if (regime === "down" && downFull) sizeBits.push("下降軌道，20 日扣抵翻多且選擇權偏多不為負，恢復全倉");
+  else if (regime === "down") sizeBits.push("下降軌道，只看到中線並減半");
   if (input.settlementWeek) sizeBits.push("月結算後一週，減碼");
   if (biasNegative) sizeBits.push("外資選擇權偏多為負，減碼");
   const sizeNote = sizeBits.join("；") || "方向與籌碼沒有要求減碼。";
+  const chip = input.chip;
+  const chipGate = chipBlocks(chip);
 
   let state: ActionState = "觀望";
   let reason = "價格不在支撐附近，也還沒有確認K棒。";
@@ -331,10 +390,20 @@ export function decideAction(input: {
     reason = `已收完的 5 分收盤 ${closedFast!.toFixed(0)} 已到停損參考 ${stop!.toFixed(0)}。`;
   } else if (last != null && target1 != null && last >= target1 && !nearSupport && targetStillUsable(hourly, last, target1)) {
     state = "到目標減碼";
-    reason = regime === "down" ? `下降軌道裡多單先看到中線 ${target1.toFixed(0)}。` : `價格已到第一目標中線 ${target1.toFixed(0)}。`;
+    reason = regime === "down"
+      ? `下降軌道裡多單先看到中線 ${target1.toFixed(0)}。`
+      : `已達第一目標中線，建議先平倉 50%，剩餘 50% 停損上移至進場價（保本），續看上軌 ${target2 == null ? "" : target2.toFixed(0)}`;
+  } else if (regime === "down" && !ma60Bullish) {
+    state = "不做新多單";
+    size = "none";
+    reason = "日K下降軌道且 60 日均線扣抵值未翻多，不做新多單";
+  } else if (nearSupport && trigger.confirmed && chipGate === "block") {
+    state = "觀望";
+    size = "none";
+    reason = "價格靠近支撐並收紅，但昨日外資期貨未增且小台散戶未偏空，籌碼未配合先觀望";
   } else if (nearSupport && trigger.confirmed) {
     state = "可進場做多";
-    reason = `${trigger.detail}${size === "half" ? " 這次建議半倉。" : " 這次建議全倉。"}`;
+    reason = `${trigger.detail}${size === "half" ? " 這次建議半倉。" : " 這次建議全倉。"}${chipGate === "missing" ? " 籌碼資料缺。" : ""}`;
   } else if (nearSupport) {
     state = "準備做多（接近支撐，等確認K棒）";
     reason = trigger.detail;
@@ -351,7 +420,8 @@ export function decideAction(input: {
   const railsUnusable = support == null || resistance == null || target1 == null
     || levelsOffPrice(last, support, resistance, target1, atr)
     || (last != null && resistance != null && last > resistance + LEVEL_GUARD_ATR * atr);
-  if (railsUnusable && state !== "出場/停損" && state !== "不做新多單") {
+  const breakBlock = regime === "break-down" || turning === "轉弱";
+  if (railsUnusable && state !== "出場/停損" && !breakBlock) {
     state = "觀望";
     size = "none";
     reason = "軌道位置不可用，先不給進出場判斷。";
@@ -389,7 +459,18 @@ export function decideAction(input: {
     },
     location,
     trigger,
-    context: { settlementWeek: input.settlementWeek, optionsBias: input.optionsBias, sizeNote },
+    context: {
+      settlementWeek: input.settlementWeek,
+      optionsBias: input.optionsBias,
+      sizeNote,
+      chip: {
+        foreignFuturesChg: chip?.foreignFuturesChg ?? null,
+        mtxRetailNet: chip?.mtxRetailNet ?? null,
+        chipConfirmed: Boolean(chip?.available && chip.chipConfirmed),
+        date: chip?.date ?? null,
+      },
+      deduct: { ma20Bullish, ma60Bullish, ma20Deducts, ma60Deducts },
+    },
     stale: input.stale ?? Boolean(input.staleWarning),
     staleWarning: input.staleWarning,
     computedAt: input.computedAt ?? new Date().toISOString(),
@@ -400,18 +481,26 @@ export function decideAction(input: {
   };
 }
 
-export function tailorHeldAction(action: MarketAction, last: number | null, held: boolean): HeldAction {
-  if (!held) return { state: action.state, reason: action.reason };
+export function tailorHeldAction(action: MarketAction, last: number | null, held: boolean, entry?: number | null): HeldAction {
+  const stop = action.prices.stop;
+  if (!held) return { state: action.state, reason: action.reason, stop };
   if (action.turning === "轉弱" || (last != null && action.prices.stop != null && last <= action.prices.stop)) {
-    return { state: "出場/停損", reason: "持有中的多單已碰到停損或轉弱條件。" };
+    return { state: "出場/停損", reason: "持有中的多單已碰到停損或轉弱條件。", stop };
   }
   if (action.reason.includes("軌道位置不可用")) {
-    return { state: action.state, reason: action.reason };
+    return { state: action.state, reason: action.reason, stop };
   }
   if (last != null && action.prices.target1 != null && last >= action.prices.target1) {
-    return { state: "到目標減碼", reason: `持有中的多單已到第一目標 ${action.prices.target1}。` };
+    if (action.direction.regime === "down") {
+      return { state: "到目標減碼", reason: `持有中的多單已到第一目標 ${action.prices.target1}。下降軌道看到中線就先全部處理。`, stop };
+    }
+    const known = entry != null && Number.isFinite(entry);
+    const reason = known
+      ? `已達第一目標中線，建議先平倉 50%，剩餘 50% 停損上移至進場價（保本），續看上軌 ${action.prices.target2 ?? "上軌"}。保本停損 ${Math.round(entry)}。`
+      : `已達第一目標中線，建議先平倉 50%，剩餘 50% 停損上移至進場價（保本），續看上軌 ${action.prices.target2 ?? "上軌"}。進場價未知，請先填進場價才能把停損改成保本。`;
+    return { state: "到目標減碼", reason, stop: known ? Math.round(entry) : stop };
   }
-  return { state: "持有續抱", reason: "持有中的多單還沒到停損或第一目標。" };
+  return { state: "持有續抱", reason: "持有中的多單還沒到停損或第一目標。", stop };
 }
 
 export function analyzeFrame(bars: Bar[], timeframe: "5m" | "60m" | "1d", live: boolean, showGaps: boolean): Frame {

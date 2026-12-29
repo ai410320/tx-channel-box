@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { barEndUnix, decideAction, tailorHeldAction } from "../lib/action";
+import { barEndUnix, decideAction, maDeductBullish, maDeducts, tailorHeldAction } from "../lib/action";
+import { chipFromHistory } from "../lib/chipFilter";
 import { monthlySettlementDate, optionsBias, optionsLight, percentileBelow, tradingDaysAfter } from "../lib/positioning";
 import { taipeiUnix } from "../lib/time";
 import type { AnalysisResult, Bar, ChannelLine } from "../lib/types";
@@ -147,7 +148,9 @@ test("bullish 5m confirmation near support allows a long", () => {
 });
 
 test("descending channel and context modifiers cut size and the second target", () => {
-  const daily = frame(Array(24).fill(38020), "down", 38000, 400);
+  const dailyCloses = Array(70).fill(38020);
+  dailyCloses[69] = 38040;
+  const daily = frame(dailyCloses, "down", 38000, 400);
   const hourly = frame(Array(24).fill(38020), "down", 38000, 400, { low: 38005, close: 38020, open: 38010 });
   const fast = frame(Array(24).fill(38010), "down", 38000, 400, { low: 38002, open: 38008, close: 38018, high: 38022 });
   const action = decideAction({
@@ -455,6 +458,9 @@ test("price above the target in a holding channel gives 到目標減碼", () => 
   assert.equal(action.prices.target1, 38200);
   assert.ok(action.prices.last != null && action.prices.target1 != null && action.prices.last > action.prices.target1);
   assert.equal(action.state, "到目標減碼");
+  assert.match(action.reason, /已達第一目標中線，建議先平倉 50%/);
+  assert.match(action.reason, /續看上軌 38400/);
+  assert.equal(action.prices.target2, 38400);
 });
 
 test("a held long above the target gives 到目標減碼", () => {
@@ -473,6 +479,10 @@ test("a held long above the target gives 到目標減碼", () => {
   });
   const held = tailorHeldAction(action, 38340, true);
   assert.equal(held.state, "到目標減碼");
+  assert.match(held.reason, /進場價未知/);
+  const withEntry = tailorHeldAction(action, 38340, true, 38040);
+  assert.equal(withEntry.stop, 38040);
+  assert.match(withEntry.reason, /保本停損 38040/);
 });
 
 test("price well above support but below the target inside the channel is not unusable", () => {
@@ -596,5 +606,169 @@ test("a holding channel may reduce when price is above the midline target", () =
   assert.equal(action.prices.support, 36800);
   assert.equal(action.prices.resistance, 39200);
   assert.equal(action.prices.target1, 38000);
+  assert.equal(action.prices.target2, 38000);
   assert.equal(action.state, "到目標減碼");
+  assert.match(action.reason, /下降軌道/);
+  assert.doesNotMatch(action.reason, /平倉 50%/);
 });
+
+function supportEntry() {
+  const daily = frame(Array(24).fill(38100), "up", 38000, 400);
+  const hourly = frame(Array(24).fill(38016), "up", 38000, 400, { low: 38004, close: 38016, open: 38010 });
+  const fast = frame(Array(24).fill(38008), "up", 38000, 400, { low: 38002, open: 38006, close: 38018, high: 38022 });
+  return { daily, hourly, fast };
+}
+
+test("chip filter blocks a confirmed support long when yesterday's chips do not agree", () => {
+  const frames = supportEntry();
+  const action = decideAction({
+    ...frames,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-29T01:52:00.000Z",
+    liveLast: 38018,
+    chip: { foreignFuturesChg: -120, mtxRetailNet: 800, chipConfirmed: false, date: "2026-12-28", available: true },
+  });
+  assert.equal(action.state, "觀望");
+  assert.equal(action.reason, "價格靠近支撐並收紅，但昨日外資期貨未增且小台散戶未偏空，籌碼未配合先觀望");
+  assert.equal(action.context.chip.date, "2026-12-28");
+  assert.equal(action.context.chip.chipConfirmed, false);
+});
+
+test("chip filter allows the long when either foreign futures rose or retail MTX is short", () => {
+  const frames = supportEntry();
+  const foreign = decideAction({
+    ...frames,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    liveLast: 38018,
+    chip: { foreignFuturesChg: 40, mtxRetailNet: 800, chipConfirmed: true, date: "2026-12-28", available: true },
+  });
+  const retail = decideAction({
+    ...frames,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    liveLast: 38018,
+    chip: { foreignFuturesChg: -10, mtxRetailNet: -30, chipConfirmed: true, date: "2026-12-28", available: true },
+  });
+  assert.equal(foreign.state, "可進場做多");
+  assert.equal(retail.state, "可進場做多");
+});
+
+test("missing chip data does not block a confirmed support long", () => {
+  const frames = supportEntry();
+  const action = decideAction({
+    ...frames,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    liveLast: 38018,
+    chip: { foreignFuturesChg: null, mtxRetailNet: null, chipConfirmed: false, date: null, available: false },
+  });
+  assert.equal(action.state, "可進場做多");
+  assert.match(action.reason, /籌碼資料缺/);
+});
+
+test("chip date is the previous trading day and ignores the trade date", () => {
+  const chip = chipFromHistory([
+    { date: "2026-12-24", foreignTx: -100, retailMtxNet: 20 },
+    { date: "2026-12-28", foreignTx: -40, retailMtxNet: 15 },
+    { date: "2026-12-29", foreignTx: 5000, retailMtxNet: -900 },
+  ], "2026-12-29");
+  assert.equal(chip.date, "2026-12-28");
+  assert.equal(chip.foreignFuturesChg, 60);
+  assert.equal(chip.mtxRetailNet, 15);
+  assert.equal(chip.chipConfirmed, true);
+  const blocked = chipFromHistory([
+    { date: "2026-12-24", foreignTx: -40, retailMtxNet: -10 },
+    { date: "2026-12-28", foreignTx: -80, retailMtxNet: 15 },
+    { date: "2026-12-29", foreignTx: 9000, retailMtxNet: -900 },
+  ], "2026-12-29");
+  assert.equal(blocked.date, "2026-12-28");
+  assert.equal(blocked.foreignFuturesChg, -40);
+  assert.equal(blocked.chipConfirmed, false);
+});
+
+test("down regime blocks a new long unless the 60-day deduct turns bullish", () => {
+  const flat = Array(70).fill(38020);
+  const daily = frame(flat, "down", 38000, 400);
+  const hourly = frame(Array(24).fill(38016), "down", 38000, 400, { low: 38004, close: 38016, open: 38010 });
+  const fast = frame(Array(24).fill(38008), "down", 38000, 400, { low: 38002, open: 38006, close: 38018, high: 38022 });
+  const blocked = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    liveLast: 38018,
+    chip: { foreignFuturesChg: 10, mtxRetailNet: -5, chipConfirmed: true, date: "2026-12-28", available: true },
+  });
+  assert.equal(blocked.direction.regime, "down");
+  assert.equal(blocked.state, "不做新多單");
+  assert.equal(blocked.reason, "日K下降軌道且 60 日均線扣抵值未翻多，不做新多單");
+  assert.equal(blocked.context.deduct.ma60Bullish, false);
+
+  const rising = Array(70).fill(38020);
+  rising[69] = 38100;
+  const allowed = decideAction({
+    daily: frame(rising, "down", 38000, 400),
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    liveLast: 38018,
+    chip: { foreignFuturesChg: 10, mtxRetailNet: -5, chipConfirmed: true, date: "2026-12-28", available: true },
+  });
+  assert.equal(allowed.context.deduct.ma60Bullish, true);
+  assert.equal(allowed.context.deduct.ma20Bullish, true);
+  assert.equal(allowed.state, "可進場做多");
+  assert.equal(allowed.size, "full");
+  assert.equal(allowed.prices.target2, allowed.prices.target1);
+
+  const half = decideAction({
+    daily: frame(rising, "down", 38000, 400),
+    hourly,
+    fast,
+    settlementWeek: true,
+    optionsBias: 100,
+    staleWarning: null,
+    liveLast: 38018,
+    chip: { foreignFuturesChg: 10, mtxRetailNet: -5, chipConfirmed: true, date: "2026-12-28", available: true },
+  });
+  assert.equal(half.state, "可進場做多");
+  assert.equal(half.size, "half");
+});
+
+test("deduct values are the next five closes leaving the average", () => {
+  const closes = Array.from({ length: 70 }, (_, index) => 1000 + index);
+  const bars = closes.map((close, index) => bar(close, index));
+  assert.deepEqual(maDeducts(bars, 20), [1050, 1051, 1052, 1053, 1054]);
+  assert.equal(maDeductBullish(bars, 20), true);
+  assert.deepEqual(maDeducts(bars, 60), [1010, 1011, 1012, 1013, 1014]);
+  const stateKeyBefore = decideAction({
+    daily: frame(closes, "up", 38000, 400),
+    hourly: frame(Array(24).fill(38240), "up", 38000, 800),
+    fast: frame(Array(24).fill(38250), "up", 38000, 800),
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    liveLast: 38280,
+  }).stateKey;
+  const changed = decideAction({
+    daily: frame(closes, "up", 38000, 400),
+    hourly: frame(Array(24).fill(38240), "up", 38000, 800),
+    fast: frame(Array(24).fill(38250), "up", 38000, 800),
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    liveLast: 38280,
+    chip: { foreignFuturesChg: -1, mtxRetailNet: 9, chipConfirmed: false, date: "2026-12-28", available: true },
+  });
+  assert.equal(changed.stateKey, stateKeyBefore);
+});
+
