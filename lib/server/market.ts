@@ -9,7 +9,8 @@ import { Unzip, UnzipInflate } from "fflate";
 import { foldSessionCloseBars, formatBarLabel } from "../barTime";
 import { aggregate, fullDailyBars, mergeChronological } from "../bars";
 import { fallbackNotice } from "../fallback";
-import { addDays, monthCode, nightBarCalendarDate, nightEveningDate, nightTradeDate, previousTradingDay, taipeiParts, taipeiUnix } from "../time";
+import { minutesFromChartHistory, sessionMinutes, withRecentTradeDates } from "../liveMinutes";
+import { addDays, isTradingDay, monthCode, nightBarCalendarDate, nightEveningDate, nightTradeDate, previousTradingDay, taipeiParts, taipeiUnix } from "../time";
 import { loadSnapshot } from "./snapshot";
 import type {
   Bar,
@@ -33,7 +34,9 @@ const TICK_ZIP = "https://www.taifex.com.tw/file/taifex/Dailydownload/Dailydownl
 const DAILY_CSV = "https://www.taifex.com.tw/cht/3/futDataDown";
 const MIS_QUOTE = "https://mis.taifex.com.tw/futures/api/getQuoteList";
 const MIS_CHART = "https://mis.taifex.com.tw/futures/api/getChartData1M";
+const MIS_INFO = "https://mis.taifex.com.tw/futures/rt/info";
 const OPENAPI_DAILY = "https://openapi.taifex.com.tw/v1/DailyMarketReportFut";
+const CHART_HISTORY = "https://ws.api.cnyes.com/ws/api/v1/charting/history";
 const FETCH_TIMEOUT_MS = 6_000;
 
 interface DailyRow {
@@ -680,24 +683,40 @@ async function withMisLock<T>(fn: () => Promise<T>): Promise<T> {
   }
 }
 
+function cookieHeader(res: Response): string {
+  const cookies = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
+  return cookies.map((item) => item.split(";")[0]).filter(Boolean).join("; ");
+}
+
 async function refreshMisCookie(): Promise<string> {
   const c = cache();
   if (c.misCookie && Date.now() - c.misCookie.at < 10 * 60 * 1000) return c.misCookie.value;
-  const res = await fetch(MIS_HOME, {
-    headers: {
-      "User-Agent": MIS_UA,
-      Accept: "text/html,application/xhtml+xml",
-      "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8",
-    },
-    cache: "no-store",
-    redirect: "follow",
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`下載失敗 ${res.status} ${MIS_HOME}`);
-  const cookies = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
-  const value = cookies.map((item) => item.split(";")[0]).filter(Boolean).join("; ");
-  c.misCookie = { at: Date.now(), value };
-  return value;
+  const headers = {
+    "User-Agent": MIS_UA,
+    Accept: "text/html,application/xhtml+xml,application/json",
+    "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8",
+  };
+  let last = "未知錯誤";
+  for (const url of [MIS_HOME, MIS_INFO]) {
+    try {
+      const res = await fetch(url, {
+        headers,
+        cache: "no-store",
+        redirect: "follow",
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        last = `${res.status} ${url}`;
+        continue;
+      }
+      const value = cookieHeader(res);
+      c.misCookie = { at: Date.now(), value };
+      return value;
+    } catch (err) {
+      last = err instanceof Error ? err.message : "連線失敗";
+    }
+  }
+  throw new Error(`下載失敗 ${last}`);
 }
 
 async function misPost(url: string, body: unknown): Promise<Response> {
@@ -715,6 +734,8 @@ async function misPost(url: string, body: unknown): Promise<Response> {
         });
         if (res.ok) return res;
         last = String(res.status);
+        const ray = res.headers.get("cf-ray");
+        console.error(`MIS ${res.status} ${url}${ray ? ` cf-ray ${ray}` : ""}`);
         // 520 is Cloudflare's unknown-origin error. Retry it, and the other transient gateway codes.
         if (![403, 429, 500, 502, 503, 520, 521, 522, 523, 524].includes(res.status)) break;
       } catch (err) {
@@ -833,10 +854,38 @@ async function misMinutes(symbol: string, session: SessionKind, tradeDate: strin
   return out;
 }
 
+async function loadChartHistory(contract: string): Promise<MinuteBar[]> {
+  const now = Math.floor(Date.now() / 1000);
+  const params = new URLSearchParams({
+    resolution: "1",
+    symbol: "TWF:TXF:FUTURES",
+    from: String(now - 20 * 3600),
+    to: String(now),
+  });
+  const res = await fetch(`${CHART_HISTORY}?${params}`, {
+    headers: {
+      "User-Agent": MIS_UA,
+      Accept: "application/json",
+      Referer: "https://www.cnyes.com/",
+    },
+    cache: "no-store",
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+  });
+  if (!res.ok) throw new Error(`下載失敗 ${res.status} ${CHART_HISTORY}`);
+  const json = (await readJson(res, CHART_HISTORY)) as { data?: { t?: unknown; o?: unknown; h?: unknown; l?: unknown; c?: unknown; v?: unknown } };
+  return minutesFromChartHistory(json.data ?? {}, contract);
+}
+
 async function loadLive(tradeDateGuess: string, fallbackContract: string): Promise<NonNullable<CacheState["live"]> & { warnings: string[] }> {
   const c = cache();
   if (c.live && Date.now() - c.live.at < 12_000) return { ...c.live, warnings: [] };
   const warnings: string[] = [];
+  // MIS is the first source. Start the matching 1-minute history now so a 520 does not leave the day session empty.
+  let historyError = "";
+  const historyPromise = loadChartHistory(fallbackContract).catch((err: unknown) => {
+    historyError = err instanceof Error ? err.message : "未知錯誤";
+    return [] as MinuteBar[];
+  });
   const dayQ = await misQuote("0").catch((err: unknown) => {
     warnings.push(`日盤報價暫時讀不到：${err instanceof Error ? err.message : "未知錯誤"}`);
     return null;
@@ -877,15 +926,36 @@ async function loadLive(tradeDateGuess: string, fallbackContract: string): Promi
     minute: "2-digit",
     hourCycle: "h23",
   });
-  const night = nightRaw.flatMap((bar) => {
+  let night: MinuteBar[] = nightRaw.flatMap((bar) => {
     const clock = nightClock.format(new Date(bar.time * 1000)).replace(":", "");
     const hm = Number(clock);
     if (!(hm >= 1500 || hm < 500)) return [];
     const cal = nightBarCalendarDate(nightEvening, clock);
     return [{ ...bar, calendarDate: cal, time: taipeiUnix(cal, `${clock}00`), tradeDate: nightTrade, session: "night" as const }];
   });
-  const snap = { at: Date.now(), day, night, contract, dayQuote, nightQuote };
-  if (day.length || night.length) c.live = snap;
+  let dayBars = day;
+  if (!dayBars.length || !night.length) {
+    const history = await historyPromise;
+    if (!history.length && historyError) warnings.push(`盤中 1 分 K 備援暫時讀不到：${historyError}`);
+    const historyContract = contract || fallbackContract;
+    const stamped = historyContract === fallbackContract ? history : history.map((bar) => ({ ...bar, contract: historyContract }));
+    if (!dayBars.length) {
+      const filled = sessionMinutes(stamped, "day", tradeDateGuess);
+      if (filled.length) {
+        dayBars = filled;
+        warnings.push("日盤行情資訊網暫時讀不到，改用同一時段的 1 分 K。");
+      }
+    }
+    if (!night.length) {
+      const filled = sessionMinutes(stamped, "night", nightTrade);
+      if (filled.length) {
+        night = filled;
+        warnings.push("夜盤行情資訊網暫時讀不到，改用同一時段的 1 分 K。");
+      }
+    }
+  }
+  const snap = { at: Date.now(), day: dayBars, night, contract, dayQuote, nightQuote };
+  if (dayBars.length || night.length) c.live = snap;
   return { ...snap, warnings };
 }
 
@@ -1062,6 +1132,55 @@ function snapshotDataset(): Dataset | null {
   };
 }
 
+function publishDataset(dataset: Dataset): void {
+  const c = cache();
+  c.dataset = dataset;
+  c.lastGood = dataset;
+  c.payloads = undefined;
+  c.payloadAt = undefined;
+}
+
+function replaceSessionBars(bars: Bar[], tradeDate: string, next: Bar[]): Bar[] {
+  if (!next.length) return bars;
+  return sortBars([...bars.filter((bar) => bar.tradeDate !== tradeDate), ...next]);
+}
+
+/** Show the current session as soon as live minutes arrive. The snapshot alone ends on the saved day. */
+function withLiveBars(base: Dataset, live: NonNullable<CacheState["live"]>, warnings: string[]): Dataset {
+  const dayDate = live.day[0]?.tradeDate;
+  const nightDate = live.night[0]?.tradeDate;
+  let day5 = base.day5;
+  let day60 = base.day60;
+  let night5 = base.night5;
+  let night60 = base.night60;
+  if (dayDate && live.day.length) {
+    day5 = replaceSessionBars(day5, dayDate, aggregate(live.day, "5m", "day"));
+    day60 = replaceSessionBars(day60, dayDate, aggregate(live.day, "60m", "day"));
+  }
+  if (nightDate && live.night.length) {
+    night5 = replaceSessionBars(night5, nightDate, aggregate(live.night, "5m", "night"));
+    night60 = replaceSessionBars(night60, nightDate, aggregate(live.night, "60m", "night"));
+  }
+  const dayDaily = [...base.dayDaily];
+  const nightDaily = [...base.nightDaily];
+  appendDailyFromBars(dayDaily, day5, "day");
+  appendDailyFromBars(nightDaily, night5, "night");
+  return {
+    ...base,
+    at: Date.now(),
+    dayDaily,
+    nightDaily,
+    day5,
+    day60,
+    night5,
+    night60,
+    liveDay: live.day,
+    liveNight: live.night,
+    liveContract: live.contract || base.liveContract,
+    warnings: [...base.warnings, ...warnings],
+  };
+}
+
 function savedDataset(c: CacheState): Dataset | null {
   if (c.lastGood) return c.lastGood;
   if (c.snapshotBuilt) return c.snapshotBuilt;
@@ -1125,6 +1244,11 @@ async function buildDataset(): Promise<Dataset> {
     warnings.push(`盤中行情暫時讀不到：${err instanceof Error ? err.message : "未知錯誤"}`);
     return null;
   });
+  if (live?.warnings.length) warnings.push(...live.warnings);
+  const saved = savedDataset(cache());
+  if (saved && live && (live.day.length || live.night.length)) {
+    publishDataset(withLiveBars(saved, live, warnings));
+  }
   let tickDates: string[] = [];
   try {
     tickDates = await listTickDates();
@@ -1132,7 +1256,7 @@ async function buildDataset(): Promise<Dataset> {
     fallback = true;
     tickDates = Object.keys(loadSnapshot()?.days ?? {}).sort();
   }
-  if (live?.warnings.length) warnings.push(...live.warnings);
+  tickDates = withRecentTradeDates(tickDates, loadSnapshot()?.savedThrough || savedThrough, taipeiParts().ymd, isTradingDay);
 
   if (live?.contract && !picked.byDate[live.dayQuote?.date ? `${live.dayQuote.date.slice(0, 4)}-${live.dayQuote.date.slice(4, 6)}-${live.dayQuote.date.slice(6, 8)}` : ""]) {
     const liveDate = live.dayQuote?.date
@@ -1258,7 +1382,7 @@ async function buildDataset(): Promise<Dataset> {
 
   const nightTrade = nightTradeDate();
   const keptWarnings = warnings.filter((warning) => {
-    if (day5.some((bar) => bar.tradeDate === today) && (warning.startsWith("日盤") || warning.startsWith("盤中行情"))) return false;
+    if (day5.some((bar) => bar.tradeDate === today) && (warning.startsWith("日盤") || warning.startsWith("盤中行情") || warning.startsWith("盤中 1 分 K"))) return false;
     if (liveNight && night5.some((bar) => bar.tradeDate === nightTrade) && warning.startsWith("夜盤")) return false;
     return true;
   });
