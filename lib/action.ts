@@ -97,6 +97,20 @@ function activeChannel(frame: Frame): ChannelLine | null {
   return best;
 }
 
+/** A target below the last price is usable only while the closed bar is still inside the active channel or box. */
+function targetStillUsable(frame: Frame, last: number, target: number): boolean {
+  if (target >= last) return true;
+  const asOf = frame.bars.length - 1;
+  const close = frame.bars[asOf]?.close;
+  if (close == null) return false;
+  const channel = activeChannel(frame);
+  if (channel) return channelHolds(channel, asOf, close, frame.analysis.atr);
+  const box = containingBox(frame);
+  if (!box) return false;
+  const tol = DEFAULT_PARAMS.touchTolAtr * (frame.analysis.atr || 1);
+  return close >= box.bottom - tol && close <= box.top + tol;
+}
+
 function levelsOffPrice(
   last: number | null,
   support: number | null,
@@ -300,7 +314,7 @@ export function decideAction(input: {
     state = "出場/停損";
     size = "none";
     reason = `已收完的 5 分收盤 ${closedFast!.toFixed(0)} 已到停損參考 ${stop!.toFixed(0)}。`;
-  } else if (last != null && target1 != null && last >= target1 && target1 >= last && !nearSupport) {
+  } else if (last != null && target1 != null && last >= target1 && !nearSupport && targetStillUsable(hourly, last, target1)) {
     state = "到目標減碼";
     reason = regime === "down" ? `下降軌道裡多單先看到中線 ${target1.toFixed(0)}。` : `價格已到第一目標中線 ${target1.toFixed(0)}。`;
   } else if (nearSupport && trigger.confirmed) {
@@ -321,16 +335,11 @@ export function decideAction(input: {
 
   const railsUnusable = support == null || resistance == null || target1 == null
     || levelsOffPrice(last, support, resistance, target1, atr)
-    || (last != null && support != null && last - support > 3 * atr)
     || (last != null && resistance != null && last > resistance + LEVEL_GUARD_ATR * atr);
   if (railsUnusable && state !== "出場/停損" && state !== "不做新多單") {
     state = "觀望";
     size = "none";
     reason = "軌道位置不可用，先不給進出場判斷。";
-  } else if (state === "到目標減碼" && last != null && target1 != null && target1 < last) {
-    state = "觀望";
-    size = "none";
-    reason = "目標已在最新價下方，先不給減碼判斷。";
   }
 
   const asOfBar = input.fast.bars.at(-1) ?? input.hourly.bars.at(-1) ?? fast.bars.at(-1) ?? hourly.bars.at(-1);
@@ -381,7 +390,10 @@ export function tailorHeldAction(action: MarketAction, last: number | null, held
   if (action.turning === "轉弱" || (last != null && action.prices.stop != null && last <= action.prices.stop)) {
     return { state: "出場/停損", reason: "持有中的多單已碰到停損或轉弱條件。" };
   }
-  if (last != null && action.prices.target1 != null && last >= action.prices.target1 && action.prices.target1 >= last) {
+  if (action.reason.includes("軌道位置不可用")) {
+    return { state: action.state, reason: action.reason };
+  }
+  if (last != null && action.prices.target1 != null && last >= action.prices.target1) {
     return { state: "到目標減碼", reason: `持有中的多單已到第一目標 ${action.prices.target1}。` };
   }
   return { state: "持有續抱", reason: "持有中的多單還沒到停損或第一目標。" };

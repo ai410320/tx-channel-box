@@ -437,7 +437,89 @@ test("a wide channel is not the long reference when a tighter channel holds the 
   assert.ok(action.prices.target1 == null || action.prices.target1 >= 38123 || action.state === "觀望" || action.state.startsWith("準備") || action.state === "可進場做多" || action.state === "持有續抱");
 });
 
-test("reduce is not emitted when the target is already below the last price", () => {
+test("price above the target in a holding channel gives 到目標減碼", () => {
+  const daily = frame(Array(24).fill(38300), "up", 38000, 400);
+  const hourly = frame(Array(24).fill(38300), "up", 38000, 400, { low: 38280, close: 38300, open: 38290, high: 38320 });
+  const fast = frame(Array(24).fill(38310), "up", 38000, 400);
+  const action = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-28T05:00:00.000Z",
+    liveLast: 38340,
+  });
+  assert.equal(action.prices.support, 38000);
+  assert.equal(action.prices.target1, 38200);
+  assert.ok(action.prices.last != null && action.prices.target1 != null && action.prices.last > action.prices.target1);
+  assert.equal(action.state, "到目標減碼");
+});
+
+test("a held long above the target gives 到目標減碼", () => {
+  const daily = frame(Array(24).fill(38300), "up", 38000, 400);
+  const hourly = frame(Array(24).fill(38300), "up", 38000, 400, { low: 38280, close: 38300, open: 38290, high: 38320 });
+  const fast = frame(Array(24).fill(38310), "up", 38000, 400);
+  const action = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-28T05:00:00.000Z",
+    liveLast: 38340,
+  });
+  const held = tailorHeldAction(action, 38340, true);
+  assert.equal(held.state, "到目標減碼");
+});
+
+test("price well above support but below the target inside the channel is not unusable", () => {
+  const daily = frame(Array(24).fill(38240), "up", 38000, 800);
+  const hourly = frame(Array(24).fill(38240), "up", 38000, 800, { low: 38220, close: 38240, open: 38230, high: 38260 });
+  hourly.analysis.atr = 40;
+  const fast = frame(Array(24).fill(38250), "up", 38000, 800);
+  const action = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-28T05:00:00.000Z",
+    liveLast: 38280,
+  });
+  assert.equal(action.prices.support, 38000);
+  assert.equal(action.prices.target1, 38400);
+  assert.ok(action.prices.last != null && action.prices.support != null && action.prices.last - action.prices.support > 3 * 40);
+  assert.ok(action.prices.target1 != null && action.prices.last < action.prices.target1);
+  assert.doesNotMatch(action.reason, /軌道位置不可用/);
+  assert.notEqual(action.state, "到目標減碼");
+});
+
+test("wrong-side rails still stay 觀望 and do not reduce a held long", () => {
+  const daily = frame(Array(24).fill(38100), "down", 36000, 2000);
+  const hourly = frame(Array(24).fill(38100), "down", 36387, 1442);
+  const fast = frame(Array(24).fill(38100), "down", 36387, 1442);
+  const action = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-28T03:15:00.000Z",
+    liveLast: 38126,
+  });
+  assert.equal(action.state, "觀望");
+  assert.match(action.reason, /軌道位置不可用/);
+  const held = tailorHeldAction(action, 38126, true);
+  assert.equal(held.state, "觀望");
+  assert.match(held.reason, /軌道位置不可用/);
+});
+
+test("a holding channel may reduce when price is above the midline target", () => {
   const daily = frame(Array(24).fill(38100), "down", 36000, 3000);
   const hourly = frame(Array(24).fill(38100), "down", 36800, 2400);
   const fast = frame(Array(24).fill(38120), "down", 36800, 2400);
@@ -451,5 +533,8 @@ test("reduce is not emitted when the target is already below the last price", ()
     computedAt: "2026-12-28T05:00:00.000Z",
     liveLast: 38123,
   });
-  assert.notEqual(action.state, "到目標減碼");
+  assert.equal(action.prices.support, 36800);
+  assert.equal(action.prices.resistance, 39200);
+  assert.equal(action.prices.target1, 38000);
+  assert.equal(action.state, "到目標減碼");
 });
