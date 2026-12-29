@@ -170,21 +170,34 @@ function brokeDown(frame: Frame): boolean {
   return Boolean(box && close < box.bottom - br);
 }
 
-function nearEdge(frame: Frame, edge: "support" | "resistance"): boolean {
-  const asOf = frame.bars.length - 1;
-  const bar = frame.bars[asOf];
-  if (!bar) return false;
-  const atr = frame.analysis.atr || 1;
+function nearEdge(
+  frame: Frame,
+  edge: "support" | "resistance",
+  last: number | null,
+  atr: number,
+  fastBar: Bar | null,
+): boolean {
+  const bar = frame.bars.at(-1);
+  if (!bar || last == null || !(atr > 0)) return false;
   const lv = levels(frame);
   const price = edge === "support" ? lv.support : lv.resistance;
   if (price == null) return false;
   const tol = DEFAULT_PARAMS.touchTolAtr * atr;
+  const band = 0.5 * atr;
   if (edge === "support") {
-    const above = bar.close - price;
-    return bar.low <= price + tol || (above >= -tol && above <= 0.5 * atr);
+    if (last > price + band) return false;
+    const closeNear = bar.close >= price - tol && bar.close <= price + band;
+    const fastNear = fastBar != null
+      && fastBar.close <= price + band
+      && (fastBar.low <= price + tol || Math.abs(fastBar.close - price) <= tol);
+    return closeNear || fastNear;
   }
-  const below = price - bar.close;
-  return bar.high >= price - tol || (below >= -tol && below <= 0.5 * atr);
+  if (last < price - band) return false;
+  const closeNear = bar.close <= price + tol && bar.close >= price - band;
+  const fastNear = fastBar != null
+    && fastBar.close >= price - band
+    && (fastBar.high >= price - tol || Math.abs(fastBar.close - price) <= tol);
+  return closeNear || fastNear;
 }
 
 function newlyConfirmedPivot(frame: Frame): boolean {
@@ -276,9 +289,11 @@ export function decideAction(input: {
   const target1 = regime === "down" ? mid : mid;
   const target2 = regime === "down" ? mid : resistance;
 
-  const nearSupport = nearEdge(hourly, "support");
-  const nearResistance = nearEdge(hourly, "resistance");
-  const dailyEdge = nearEdge(daily, "support") || nearEdge(daily, "resistance");
+  const closedFastBar = fast.bars.at(-1) ?? null;
+  const nearSupport = nearEdge(hourly, "support", last, atr, closedFastBar);
+  const nearResistance = nearEdge(hourly, "resistance", last, atr, closedFastBar);
+  const dailyAtr = daily.analysis.atr || atr;
+  const dailyEdge = nearEdge(daily, "support", last, dailyAtr, null) || nearEdge(daily, "resistance", last, dailyAtr, null);
   const location: MarketAction["location"] = nearSupport ? "near-support" : nearResistance ? "near-resistance" : "mid";
   const trigger = bullishConfirm(fast.bars, support, atr);
   const pivotTurn = newlyConfirmedPivot(hourly) || newlyConfirmedPivot(daily);

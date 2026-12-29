@@ -117,7 +117,7 @@ test("near support without a bullish 5m bar waits for confirmation", () => {
 test("bullish 5m confirmation near support allows a long", () => {
   const daily = frame(Array(24).fill(38100), "up", 38000, 400);
   const hourly = frame(Array(24).fill(38020), "up", 38000, 400, { low: 38005, close: 38020, open: 38010 });
-  const fast = frame(Array(24).fill(38010), "up", 38000, 400, { low: 38002, open: 38008, close: 38024, high: 38028 });
+  const fast = frame(Array(24).fill(38010), "up", 38000, 400, { low: 38002, open: 38008, close: 38018, high: 38022 });
   const action = decideAction({
     daily,
     hourly,
@@ -149,7 +149,7 @@ test("bullish 5m confirmation near support allows a long", () => {
 test("descending channel and context modifiers cut size and the second target", () => {
   const daily = frame(Array(24).fill(38020), "down", 38000, 400);
   const hourly = frame(Array(24).fill(38020), "down", 38000, 400, { low: 38005, close: 38020, open: 38010 });
-  const fast = frame(Array(24).fill(38010), "down", 38000, 400, { low: 38002, open: 38008, close: 38024, high: 38028 });
+  const fast = frame(Array(24).fill(38010), "down", 38000, 400, { low: 38002, open: 38008, close: 38018, high: 38022 });
   const action = decideAction({
     daily,
     hourly,
@@ -276,7 +276,7 @@ test("forming 5m red bar does not confirm a long", () => {
   const fastBars = [
     ...Array.from({ length: 8 }, (_, index) => timedBar(38010, start + index * 300)),
     timedBar(38018, start + 8 * 300, { low: 38002, open: 38030, close: 38018, high: 38032 }),
-    timedBar(38024, start + 9 * 300, { low: 38002, open: 38008, close: 38024, high: 38028 }),
+    timedBar(38016, start + 9 * 300, { low: 38002, open: 38008, close: 38016, high: 38020 }),
   ];
   const action = decideAction({
     daily,
@@ -286,7 +286,7 @@ test("forming 5m red bar does not confirm a long", () => {
     optionsBias: 100,
     staleWarning: null,
     now: start + 9 * 300 + 60,
-    liveLast: 38024,
+    liveLast: 38016,
   });
   assert.equal(action.state, "準備做多（接近支撐，等確認K棒）");
   assert.equal(action.trigger.confirmed, false);
@@ -517,6 +517,66 @@ test("wrong-side rails still stay 觀望 and do not reduce a held long", () => {
   const held = tailorHeldAction(action, 38126, true);
   assert.equal(held.state, "觀望");
   assert.match(held.reason, /軌道位置不可用/);
+});
+
+test("a 60m low that touched support earlier is not near support after price leaves", () => {
+  const daily = frame(Array(24).fill(38900), "down", 36000, 4000);
+  const hourly = frame(Array(24).fill(38880), "up", 38375, 3200, { low: 38301, close: 38880, open: 38420, high: 38920 });
+  hourly.analysis.atr = 268;
+  const fast = frame(Array(24).fill(38890), "up", 38375, 3200, { low: 38860, close: 38905, open: 38880, high: 38920 });
+  const action = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-29T01:52:00.000Z",
+    liveLast: 38905,
+  });
+  assert.equal(action.prices.support, 38375);
+  assert.equal(action.prices.last, 38905);
+  assert.notEqual(action.state, "準備做多（接近支撐，等確認K棒）");
+  assert.notEqual(action.state, "可進場做多");
+  assert.notEqual(action.location, "near-support");
+});
+
+test("price at support with a bullish 5m confirmation allows a long", () => {
+  const daily = frame(Array(24).fill(38100), "up", 38000, 400);
+  const hourly = frame(Array(24).fill(38016), "up", 38000, 400, { low: 38004, close: 38016, open: 38010 });
+  const fast = frame(Array(24).fill(38008), "up", 38000, 400, { low: 38002, open: 38006, close: 38018, high: 38022 });
+  const action = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-29T01:52:00.000Z",
+    liveLast: 38018,
+  });
+  assert.equal(action.state, "可進場做多");
+  assert.equal(action.location, "near-support");
+  assert.equal(action.trigger.confirmed, true);
+});
+
+test("price at support without a confirmation waits for the 5m bar", () => {
+  const daily = frame(Array(24).fill(38100), "up", 38000, 400);
+  const hourly = frame(Array(24).fill(38016), "up", 38000, 400, { low: 38004, close: 38016, open: 38020 });
+  const fast = frame(Array(24).fill(38012), "up", 38000, 400, { low: 38002, open: 38020, close: 38010, high: 38022 });
+  const action = decideAction({
+    daily,
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    computedAt: "2026-12-29T01:52:00.000Z",
+    liveLast: 38010,
+  });
+  assert.equal(action.state, "準備做多（接近支撐，等確認K棒）");
+  assert.equal(action.location, "near-support");
+  assert.equal(action.trigger.confirmed, false);
 });
 
 test("a holding channel may reduce when price is above the midline target", () => {
