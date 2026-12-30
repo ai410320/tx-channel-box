@@ -9,6 +9,7 @@ import { Unzip, UnzipInflate } from "fflate";
 import { foldSessionCloseBars, formatBarLabel } from "../barTime";
 import { aggregate, fullDailyBars, mergeChronological } from "../bars";
 import { fallbackNotice } from "../fallback";
+import { barsBehindCompletedSession, behindSnapshotWarning, completedSessionLabel } from "../sessionFreshness";
 import { minutesFromChartHistory, sessionMinutes, withRecentTradeDates } from "../liveMinutes";
 import { addDays, isTradingDay, monthCode, nightBarCalendarDate, nightEveningDate, nightTradeDate, previousTradingDay, taipeiParts, taipeiUnix } from "../time";
 import { loadSnapshot } from "./snapshot";
@@ -1440,6 +1441,11 @@ function payloadFrom(dataset: Dataset, session: MarketSession, timeframe: Timefr
     const last = bars.at(-1);
     const stamp = last ? lastBarStamp(last, timeframe) : dataset.savedThrough;
     warnings.unshift(fallbackNotice(dataset.savedThrough || last?.tradeDate || "", stamp));
+  }
+  if (barsBehindCompletedSession(bars, session, new Date())) {
+    const last = bars.at(-1);
+    const stamp = last ? lastBarStamp(last, timeframe) : dataset.savedThrough;
+    warnings.unshift(behindSnapshotWarning(stamp, completedSessionLabel(session)));
   }
 
   return {

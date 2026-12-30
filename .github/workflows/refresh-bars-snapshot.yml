@@ -1,0 +1,36 @@
+name: Refresh bar snapshot
+
+on:
+  schedule:
+    # 05:15 Taipei, Monday through Saturday, after the night session closes.
+    - cron: "15 21 * * 0-5"
+    # 14:00 Taipei, Monday through Saturday, after the day session closes.
+    - cron: "0 6 * * 1-6"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-bars-snapshot
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/refresh-bars-snapshot.ts
+      - name: Commit snapshot
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/tx-bars-snapshot.json.gz
+          git diff --cached --quiet && exit 0
+          git commit -m "Refresh fallback bar snapshot"
+          git push

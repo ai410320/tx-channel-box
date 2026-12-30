@@ -8,6 +8,7 @@ import { analyze, overallState } from "@/lib/analysis";
 import { buildAlerts, CONTRACT_LABEL, markProfit, unrealizedNtd, type ContractKind, type HeldLong } from "@/lib/alerts";
 import { DEFAULT_PARAMS, PARAM_HELP } from "@/lib/defaults";
 import { isFallbackNotice } from "@/lib/fallback";
+import { barsBehindCompletedSession } from "@/lib/sessionFreshness";
 import { formatBarLabel } from "@/lib/barTime";
 import { isSessionOpen, isTradingHours, taipeiParts } from "@/lib/time";
 import type { MarketAction } from "@/lib/action";
@@ -475,6 +476,7 @@ function sessionStatus(session: MarketSession): string {
 }
 
 function dataStale(payload: MarketPayload, tf: Timeframe, session: MarketSession): boolean {
+  if (payload.bars.length && barsBehindCompletedSession(payload.bars, session)) return true;
   const open = session === "full" ? isTradingHours() : isSessionOpen(session);
   if (!open) return false;
   const updatedAge = Date.now() - Date.parse(payload.updatedAt);

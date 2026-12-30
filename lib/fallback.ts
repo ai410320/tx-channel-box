@@ -4,5 +4,7 @@ export function fallbackNotice(savedThrough: string, lastBarLabel: string): stri
 }
 
 export function isFallbackNotice(text: string): boolean {
-  return text.startsWith("期交所歷史行情下載失敗，") || text.startsWith("期交所下載失敗，目前使用 ");
+  return text.startsWith("期交所歷史行情下載失敗，")
+    || text.startsWith("期交所下載失敗，目前使用 ")
+    || text.startsWith("存檔最後一根是 ");
 }

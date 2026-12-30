@@ -1,9 +1,11 @@
 import { analyzeFrame, completedBars, decideAction, type MarketAction } from "../action";
 import { chipFromHistory } from "../chipFilter";
 import { isFallbackNotice } from "../fallback";
+import { barsBehindCompletedSession, behindSnapshotWarning, completedSessionLabel } from "../sessionFreshness";
 import { isTradingHours, taipeiParts } from "../time";
 import { loadMarket } from "./market";
 import { loadPositioning } from "./positioning";
+import { loadSnapshot } from "./snapshot";
 import type { Bar, MarketSession } from "../types";
 
 const actionCache = new Map<string, { at: number; action: MarketAction }>();
@@ -50,7 +52,13 @@ async function computeAction(session: MarketSession): Promise<MarketAction> {
   let settlementWeek = false;
   let optionsBias: number | null = null;
   let positioningWarning: string | null = null;
-  const tradeDate = fast.bars.at(-1)?.tradeDate ?? hourly.bars.at(-1)?.tradeDate ?? daily.bars.at(-1)?.tradeDate ?? taipeiParts().ymd;
+  // Chip date follows the bars actually served. Snapshot bars keep their own latest trade date.
+  const snapshotDate = loadSnapshot()?.savedThrough;
+  const tradeDate = fast.bars.at(-1)?.tradeDate
+    ?? hourly.bars.at(-1)?.tradeDate
+    ?? daily.bars.at(-1)?.tradeDate
+    ?? snapshotDate
+    ?? taipeiParts().ymd;
   let chip = chipFromHistory([], tradeDate);
   try {
     const positioning = await loadPositioning(0);
@@ -64,9 +72,17 @@ async function computeAction(session: MarketSession): Promise<MarketAction> {
   const cacheChip = `${chip.date ?? ""}|${chip.foreignFuturesChg ?? ""}|${chip.mtxRetailNet ?? ""}|${chip.available ? 1 : 0}`;
   const cachedWithChip = actionCache.get(`${cacheKey}|${cacheChip}`);
   if (cachedWithChip && Date.now() - cachedWithChip.at < 20000) return cachedWithChip.action;
-  const priceWarning = [...fast.warnings, ...hourly.warnings, ...daily.warnings].find((item) => isFallbackNotice(item)) ?? null;
+  const servedBars = fast.bars.length ? fast.bars : hourly.bars;
+  const behind = barsBehindCompletedSession(servedBars, session, new Date(nowSec * 1000));
+  const lastLabel = fast.bars.at(-1)?.tradeDate ?? hourly.bars.at(-1)?.tradeDate ?? snapshotDate ?? "";
+  const behindWarning = behind
+    ? behindSnapshotWarning(lastLabel, completedSessionLabel(session, new Date(nowSec * 1000)))
+    : null;
+  const priceWarning = behindWarning
+    ?? [...fast.warnings, ...hourly.warnings, ...daily.warnings].find((item) => isFallbackNotice(item))
+    ?? null;
   const warning = [priceWarning, positioningWarning].filter(Boolean).join(" ") || null;
-  const priceStale = !barsAreCurrent(fast.bars.at(-1) ?? hourly.bars.at(-1), nowSec);
+  const priceStale = behind || !barsAreCurrent(fast.bars.at(-1) ?? hourly.bars.at(-1), nowSec);
   const frameKey = `${session}|${dailyBars.at(-1)?.time ?? 0}|${hourlyBars.at(-1)?.time ?? 0}|${fastBars.at(-1)?.time ?? 0}`;
   const cachedFrames = frameCache.get(frameKey);
   await pause();
