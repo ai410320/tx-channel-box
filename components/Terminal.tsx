@@ -8,6 +8,7 @@ import { analyze, overallState } from "@/lib/analysis";
 import { buildAlerts, CONTRACT_LABEL, markProfit, unrealizedNtd, type ContractKind, type HeldLong } from "@/lib/alerts";
 import { DEFAULT_PARAMS, PARAM_HELP } from "@/lib/defaults";
 import { isFallbackNotice } from "@/lib/fallback";
+import { CHART } from "@/lib/chartPalette";
 import { dailyScenarioView, formatPointGap, type DailyScenarioView, type ScenarioKey } from "@/lib/dailyScenario";
 import { closedDailyBars, deductZone, formatPoints, maLegend, projectedMa60 } from "@/lib/maZones";
 import { barsBehindCompletedSession } from "@/lib/sessionFreshness";
@@ -377,13 +378,15 @@ export function Terminal() {
           ) : null}
           <CandleChart bars={payload?.bars ?? []} analysis={analysis} payload={payload} showNight={session === "day"} timeframe={tf} showMa60Deduct={showMa60Deduct} showMa20Deduct={showMa20Deduct} />
           <div className="legend">
-            <span><i className="sw" style={{ background: "#e25b5b" }} />上升主軌與平行線</span>
-            <span><i className="sw" style={{ background: "#3dbe8c" }} />下降主軌與平行線</span>
-            <span><i className="sw" style={{ background: "#e0b15a" }} />中線與框</span>
-            <span><i className="sw" style={{ background: "#7eb6ff" }} />力道投影</span>
-            {tf === "1d" ? <span><i className="sw" style={{ background: "#f0b429" }} />MA20</span> : null}
-            {tf === "1d" ? <span><i className="sw" style={{ background: "#5ec8ff" }} />MA60</span> : null}
-            {session === "day" ? <span><i className="sw" style={{ background: "#c9a0ff" }} />夜盤高低（日盤圖參考）</span> : null}
+            <span><i className="sw sw-solid" style={{ color: CHART.upRail }} />上升主軌 實線</span>
+            <span><i className="sw sw-dash" style={{ color: CHART.downRail }} />下降主軌 虛線</span>
+            <span><i className="sw sw-dash" style={{ color: CHART.mid }} />中線與框 虛線</span>
+            <span><i className="sw sw-dot" style={{ color: CHART.projection }} />力道投影 點線</span>
+            {tf === "1d" ? <span><i className="sw sw-dash" style={{ color: CHART.ma20Line }} />MA20 藍虛線</span> : null}
+            {tf === "1d" ? <span><i className="sw sw-solid" style={{ color: CHART.ma60 }} />MA60 橘實線</span> : null}
+            {tf === "1d" ? <span><i className="sw sw-solid" style={{ color: CHART.ma60 }} />60日扣抵區 橘實線框</span> : null}
+            {tf === "1d" ? <span><i className="sw sw-dash" style={{ color: CHART.ma20Line }} />20日扣抵區 藍虛線框</span> : null}
+            {session === "day" ? <span><i className="sw sw-dash" style={{ color: CHART.night }} />夜盤高低（日盤圖參考）</span> : null}
             <span>紅漲綠跌。時間是台北時間，軸與十字線標這根 K 棒的收盤；十字線同時寫開盤。日 K 標交易日與 13:45 收盤。單指左右拖曳，雙指縮放。</span>
           </div>
           <button className="panel-toggle" type="button" aria-expanded={panelOpen} onClick={() => setPanelOpen((open) => !open)}>

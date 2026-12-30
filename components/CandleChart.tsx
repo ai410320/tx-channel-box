@@ -7,6 +7,7 @@ import {
   CrosshairMode,
   HistogramSeries,
   LineSeries,
+  LineStyle,
   createChart,
   type IChartApi,
   type ISeriesApi,
@@ -15,6 +16,7 @@ import {
 } from "lightweight-charts";
 import { channelBounds, railPrice } from "@/lib/analysis";
 import { chartTimeUnix, formatAxisTick, formatBarCrosshair } from "@/lib/barTime";
+import { CHART } from "@/lib/chartPalette";
 import { closedDailyBars, deductZone, formatPoints, movingAverage, nextDeduct, type DeductZone } from "@/lib/maZones";
 import type { AnalysisResult, Bar, ChannelLine, MarketPayload, Timeframe } from "@/lib/types";
 
@@ -113,8 +115,8 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
         };
       },
     });
-    const ma20 = chart.addSeries(LineSeries, { color: "#f0b429", lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
-    const ma60 = chart.addSeries(LineSeries, { color: "#5ec8ff", lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    const ma20 = chart.addSeries(LineSeries, { color: CHART.ma20Line, lineWidth: 3, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    const ma60 = chart.addSeries(LineSeries, { color: CHART.ma60, lineWidth: 3, lineStyle: LineStyle.Solid, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
     chartRef.current = chart;
     candleRef.current = candles;
     volumeRef.current = volume;
@@ -164,12 +166,14 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
         const y1 = yOf(box.top);
         const y2 = yOf(box.bottom);
         if (x1 == null || x2 == null || y1 == null || y2 == null) continue;
-        ctx.fillStyle = box.kind === "projection" ? "rgba(126,182,255,0.10)" : box.kind === "rose" ? "rgba(224,177,90,0.12)" : "rgba(224,177,90,0.08)";
-        ctx.strokeStyle = box.kind === "projection" ? "rgba(126,182,255,0.85)" : "rgba(224,177,90,0.8)";
-        ctx.lineWidth = 1;
+        ctx.fillStyle = box.kind === "projection" ? "rgba(86,180,233,0.12)" : "rgba(240,228,66,0.12)";
+        ctx.strokeStyle = box.kind === "projection" ? CHART.projection : CHART.mid;
+        ctx.lineWidth = 2;
+        ctx.setLineDash(box.kind === "projection" ? [2, 3] : [6, 4]);
         ctx.fillRect(x1, y1, Math.max(2, x2 - x1), y2 - y1);
         ctx.strokeRect(x1, y1, Math.max(2, x2 - x1), y2 - y1);
-        ctx.fillStyle = "#e0b15a";
+        ctx.setLineDash([]);
+        ctx.fillStyle = CHART.mid;
         ctx.font = "11px sans-serif";
         ctx.fillText(box.label, x1 + 4, y1 - 4);
       }
@@ -180,9 +184,9 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
 
       if (showNightRef.current && currentPayload?.night) {
         const lines: [number, string, string][] = [
-          [currentPayload.night.high, "夜高", "#c9a0ff"],
-          [currentPayload.night.low, "夜低", "#c9a0ff"],
-          [currentPayload.night.close, "夜收", "#f0d7a2"],
+          [currentPayload.night.high, "夜高", CHART.night],
+          [currentPayload.night.low, "夜低", CHART.night],
+          [currentPayload.night.close, "夜收", CHART.mid],
         ];
         for (const [price, label, color] of lines) {
           const y = yOf(price);
@@ -207,7 +211,7 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
         const x = xOf(hint.index);
         const y = yOf(hint.price);
         if (x == null || y == null) continue;
-        ctx.fillStyle = hint.side === "long" ? "#e25b5b" : hint.side === "short" ? "#3dbe8c" : "#d5e0e8";
+        ctx.fillStyle = hint.side === "long" ? CHART.upRail : hint.side === "short" ? CHART.downRail : CHART.text;
         ctx.beginPath();
         ctx.arc(x, y, 4, 0, Math.PI * 2);
         ctx.fill();
@@ -379,13 +383,14 @@ function drawDeductOverlay(
     zoneLeft = Math.min(zoneLeft, left);
     const top = Math.min(yHigh, yLow);
     const height = Math.max(2, Math.abs(yLow - yHigh));
-    const fill = zone.length === 60 ? "rgba(94,200,255,0.12)" : "rgba(240,180,41,0.12)";
-    const stroke = zone.length === 60 ? "rgba(94,200,255,0.8)" : "rgba(240,180,41,0.85)";
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 1;
+    const ma60 = zone.length === 60;
+    ctx.fillStyle = ma60 ? "rgba(230,159,0,0.20)" : "rgba(0,114,178,0.28)";
+    ctx.strokeStyle = ma60 ? CHART.ma60 : CHART.ma20;
+    ctx.lineWidth = 3;
+    ctx.setLineDash(ma60 ? [] : [8, 5]);
     ctx.fillRect(left, top, Math.max(2, right - left), height);
     ctx.strokeRect(left, top, Math.max(2, right - left), height);
+    ctx.setLineDash([]);
     if (n1 != null && n2 != null) {
       const nx1 = xOf(n1);
       const nx2 = xOf(n2);
@@ -395,12 +400,12 @@ function drawDeductOverlay(
       const nyHigh = yOf(nextHigh);
       const nyLow = yOf(nextLow);
       if (nx1 != null && nx2 != null && nyHigh != null && nyLow != null) {
-        ctx.fillStyle = zone.length === 60 ? "rgba(94,200,255,0.34)" : "rgba(240,180,41,0.36)";
+        ctx.fillStyle = zone.length === 60 ? "rgba(230,159,0,0.42)" : "rgba(0,114,178,0.48)";
         ctx.fillRect(Math.min(nx1, nx2), Math.min(nyHigh, nyLow), Math.max(2, Math.abs(nx2 - nx1)), Math.max(2, Math.abs(nyLow - nyHigh)));
       }
     }
     if (width >= 520) {
-      ctx.fillStyle = zone.length === 60 ? "#b9e7ff" : "#f6d48a";
+      ctx.fillStyle = zone.length === 60 ? "#ffe08a" : "#b9e4ff";
       ctx.font = "11px sans-serif";
       ctx.fillText(zone.label, left + 4, Math.max(12, top - 4));
     }
@@ -413,7 +418,7 @@ function drawDeductOverlay(
     const x = xOf(chartIndex);
     const y = yOf(mark.close);
     if (x == null || y == null) continue;
-    const color = length === 60 ? "#5ec8ff" : "#f0b429";
+    const color = length === 60 ? CHART.ma60 : CHART.ma20Line;
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(x, y - 7);
@@ -501,7 +506,7 @@ function drawChannel(
   analysis: AnalysisResult,
 ) {
   const steps = 2;
-  const color = channel.direction === "up" ? "rgba(226,91,91," : "rgba(61,190,140,";
+  const color = channel.direction === "up" ? "rgba(213,94,0," : "rgba(0,158,115,";
   const last = n - 1;
   const from = channel.i1;
   const to = last + 4;
@@ -529,10 +534,11 @@ function drawChannel(
   };
 
   const sign = channel.direction === "up" ? 1 : -1;
-  drawLine(0, [], primary ? 0.95 : 0.45, primary ? 2 : 1);
-  drawLine(sign * channel.width, [], primary ? 0.95 : 0.45, primary ? 2 : 1);
+  const railDash = channel.direction === "up" ? [] : [8, 4];
+  drawLine(0, railDash, primary ? 0.98 : 0.55, primary ? 3 : 1.5);
+  drawLine(sign * channel.width, railDash, primary ? 0.98 : 0.55, primary ? 3 : 1.5);
   if (primary) {
-    drawLine(sign * channel.width * 0.5, [5, 4], 0.8, 1);
+    drawLine(sign * channel.width * 0.5, [2, 3], 0.9, 2);
     for (let s = 1; s <= steps; s++) {
       drawLine(sign * channel.width * (s + 1), [2, 3], 0.35, 1);
       drawLine(-sign * channel.width * s, [2, 3], 0.35, 1);

@@ -96,7 +96,7 @@ export function FlowBoard() {
       nightInstitutions: [
         { name: "外資", color: "#e0b15a", data: points(nightRows, (row) => foreignNightEq(row)) },
         { name: "投信", color: "#c792ea", data: points(nightRows, (row) => row.nightTrustEq) },
-        { name: "自營", color: "#3dbe8c", data: points(nightRows, (row) => row.nightDealerEq) },
+        { name: "自營", color: "#009E73", data: points(nightRows, (row) => row.nightDealerEq) },
       ] as FlowSeries[],
       retail: [
         { name: "小台", color: "#e0b15a", data: points(history, (row) => mtxRetailRatio(row)) },

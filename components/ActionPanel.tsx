@@ -16,6 +16,13 @@ function mark(ok: boolean, missing = false): string {
   return ok ? "✓" : "✗";
 }
 
+function actionTone(state: string): string {
+  if (state === "可進場做多" || state.startsWith("準備做多") || state === "持有續抱") return "go";
+  if (state === "出場/停損" || state === "不做新多單") return "stop";
+  if (state === "到目標減碼") return "trim";
+  return "wait";
+}
+
 export function ActionPanel({ action, held, last, session, entry }: { action: MarketAction | null; held: boolean; last: number | null; session: "full" | "day"; entry?: number | null }) {
   if (!action || action.session !== session) {
     return (
@@ -32,7 +39,7 @@ export function ActionPanel({ action, held, last, session, entry }: { action: Ma
   return (
     <section className="action" aria-label="現在該做什麼">
       <div className="action-kicker">現在該做什麼</div>
-      <div className="action-state">{shown.state}{action.size !== "none" && shown.state === "可進場做多" ? ` · ${action.size === "half" ? "半倉" : "全倉"}` : ""}</div>
+      <div className={`action-state ${actionTone(shown.state)}`}>{shown.state}{action.size !== "none" && shown.state === "可進場做多" ? ` · ${action.size === "half" ? "半倉" : "全倉"}` : ""}</div>
       <p className="action-reason">{shown.reason}</p>
       {action.turning ? <p className="action-turn">{action.turning}</p> : null}
       <div className="action-prices">
