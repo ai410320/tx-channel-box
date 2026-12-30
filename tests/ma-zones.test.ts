@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { closedDailyBars, deductBlockNote, deductZone, downRegimeReleaseClose, maDeductNeedClose, maLegend, movingAverage, nextDeduct, projectedMa60 } from "../lib/maZones";
+import { dailyPrimaryRegime } from "../lib/dailyRegime";
 import { dailyScenarioView, formatPointGap, pointsFromPrice } from "../lib/dailyScenario";
 import type { AnalysisResult } from "../lib/types";
 import { taipeiUnix } from "../lib/time";
@@ -109,6 +110,8 @@ test("daily scenarios use recent pivots and mark the close that sits between the
   assert.equal(view?.swingHigh, 40111);
   assert.equal(view?.swingLow, 37272);
   assert.equal(view?.railRelease, 39315);
+  assert.equal(dailyPrimaryRegime(bars, analysis).releaseClose, view?.railRelease);
+  assert.equal(dailyPrimaryRegime(bars, analysis).state, "down");
   assert.equal(view?.current, "盤整");
   assert.equal(view?.rows.find((row) => row.key === "盤整")?.active, true);
   assert.deepEqual(view?.rows.find((row) => row.key === "偏多")?.levels.map((level) => level.name), ["軌道解除", "波段高"]);

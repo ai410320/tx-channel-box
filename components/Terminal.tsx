@@ -257,10 +257,13 @@ export function Terminal() {
             <button className={session === "full" ? "on" : ""} onClick={() => chooseSession("full")}>全盤</button>
             <button className={session === "day" ? "on" : ""} onClick={() => chooseSession("day")}>日盤</button>
           </div>
-          <div className="seg">
-            <button className={tf === "5m" ? "on" : ""} onClick={() => setTf("5m")}>5分</button>
-            <button className={tf === "60m" ? "on" : ""} onClick={() => setTf("60m")}>60分</button>
-            <button className={tf === "1d" ? "on" : ""} onClick={() => setTf("1d")}>日K</button>
+          <div className="tf-controls">
+            <div className="seg">
+              <button className={tf === "5m" ? "on" : ""} onClick={() => setTf("5m")}>5分</button>
+              <button className={tf === "60m" ? "on" : ""} onClick={() => setTf("60m")}>60分</button>
+              <button className={tf === "1d" ? "on" : ""} onClick={() => setTf("1d")}>日K</button>
+            </div>
+            <p className="tf-hint">均線與扣抵值在日K</p>
           </div>
           <div className="seg">
             <button className={edge === "wick" ? "on" : ""} onClick={() => setEdge("wick")}>影線</button>

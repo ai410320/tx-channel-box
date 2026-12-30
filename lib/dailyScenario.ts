@@ -1,4 +1,4 @@
-import { channelBounds } from "./analysis";
+import { dailyPrimaryRegime } from "./dailyRegime";
 import { DEFAULT_PARAMS } from "./defaults";
 import { formatPoints } from "./maZones";
 import type { AnalysisResult, Bar } from "./types";
@@ -46,10 +46,7 @@ export function recentDailySwings(bars: Bar[], analysis: AnalysisResult): { high
 }
 
 export function downRailRelease(bars: Bar[], analysis: AnalysisResult, breakM = DEFAULT_PARAMS.breakM): number | null {
-  const t = bars.length - 1;
-  const channel = analysis.channels.find((item) => item.direction === "down") ?? null;
-  if (!channel || t < 0) return null;
-  return channelBounds(channel, t).upper + breakM * (analysis.atr || 0);
+  return dailyPrimaryRegime(bars, analysis, breakM).releaseClose;
 }
 
 /** Signed points from the latest price to a trigger. Positive means the level is still above price. */

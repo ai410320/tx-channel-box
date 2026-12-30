@@ -739,6 +739,33 @@ test("missing chip data stays unavailable and does not block a confirmed support
 });
 
 
+test("close above the primary down rail plus half an ATR is not a down regime", () => {
+  const primary = { ...channel("down", 37000, 1800), id: "primary", score: 9 };
+  const wide = { ...channel("down", 36000, 9000), id: "wide", score: 2 };
+  const closes = Array(70).fill(39205);
+  const bars = closes.map((close, index) => bar(close, index));
+  const dailyAnalysis = analysis("down", primary, 100);
+  dailyAnalysis.channels = [primary, wide];
+  const hourly = frame(Array(24).fill(39200), "down", 38800, 800);
+  const fast = frame(Array(24).fill(39200), "down", 38800, 800);
+  const action = decideAction({
+    daily: { bars, analysis: dailyAnalysis },
+    hourly,
+    fast,
+    settlementWeek: false,
+    optionsBias: 100,
+    staleWarning: null,
+    liveLast: 39205,
+  });
+  // Primary upper is 38,800. Release is 38,800 + 0.5×100 = 38,850. The wider channel still holds 39,205.
+  assert.equal(action.direction.regime === "down", false);
+  assert.equal(action.direction.regime === "break-down", false);
+  assert.equal(action.context.deduct.downReleaseClose, 38850);
+  assert.equal(action.context.deduct.blockNote, null);
+  assert.equal(action.prices.support, 38800);
+  assert.equal(action.prices.resistance, 39600);
+});
+
 test("down regime blocks a new long unless the 60-day deduct turns bullish", () => {
   const flat = Array(70).fill(38020);
   const daily = frame(flat, "down", 38000, 400);

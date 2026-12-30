@@ -1,6 +1,7 @@
 import { analyze, channelBounds } from "./analysis";
+import { chartRegimeAnalysis, dailyPrimaryRegime } from "./dailyRegime";
 import { DEFAULT_PARAMS } from "./defaults";
-import { deductBlockNote, downRegimeReleaseClose, maDeductNeedClose } from "./maZones";
+import { deductBlockNote, maDeductNeedClose } from "./maZones";
 import { addDays, taipeiParts, taipeiUnix } from "./time";
 import type { AnalysisResult, Bar, BoxZone, ChannelLine } from "./types";
 
@@ -321,13 +322,15 @@ export function decideAction(input: {
   const daily = closedFrame(input.daily, "1d", nowSec);
   const hourly = closedFrame(input.hourly, "60m", nowSec);
   const fast = closedFrame(input.fast, "5m", nowSec);
-  const dailyBreak = brokeDown(daily);
   const hourlyBreak = brokeDown(hourly);
   const dailyChannel = activeChannel(daily);
   const hourlyChannel = activeChannel(hourly);
+  // Regime follows the chart primary down rail, not the wider channel that still holds the close.
+  const primaryDown = dailyPrimaryRegime(daily.bars, chartRegimeAnalysis(daily.analysis));
+  const dailyBreak = primaryDown.channel ? primaryDown.state === "break-down" : brokeDown(daily);
   let regime: MarketAction["direction"]["regime"] = "box";
   if (dailyBreak) regime = "break-down";
-  else if (dailyChannel?.direction === "down" || (!dailyChannel && hourlyChannel?.direction === "down")) regime = "down";
+  else if (primaryDown.state === "down") regime = "down";
   else if (dailyChannel?.direction === "up" || daily.analysis.direction === "up") regime = "up";
   else if (activeBox(daily.analysis, daily.bars.length - 1)) regime = "box";
   else if (hourlyChannel?.direction === "up") regime = "up";
@@ -363,12 +366,7 @@ export function decideAction(input: {
   const ma20Bullish = maDeductBullish(daily.bars, 20);
   const ma60Bullish = maDeductBullish(daily.bars, 60);
   const ma60NeedClose = maDeductNeedClose(daily.bars, 60);
-  const downChannel = dailyChannel?.direction === "down"
-    ? dailyChannel
-    : daily.analysis.channels.find((channel) => channel.direction === "down") ?? null;
-  const downReleaseClose = downChannel
-    ? downRegimeReleaseClose(channelBounds(downChannel, daily.bars.length - 1).upper, dailyAtr, DEFAULT_PARAMS.breakM)
-    : null;
+  const downReleaseClose = primaryDown.releaseClose;
   const downFull = ma20Bullish && input.optionsBias != null && input.optionsBias >= 0 && !input.settlementWeek;
   const reduce = regime === "down" ? !downFull : input.settlementWeek || biasNegative;
   let size: MarketAction["size"] = reduce ? "half" : "full";
