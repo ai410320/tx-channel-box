@@ -8,7 +8,7 @@ import { analyze, overallState } from "@/lib/analysis";
 import { buildAlerts, CONTRACT_LABEL, markProfit, unrealizedNtd, type ContractKind, type HeldLong } from "@/lib/alerts";
 import { DEFAULT_PARAMS, PARAM_HELP } from "@/lib/defaults";
 import { isFallbackNotice } from "@/lib/fallback";
-import { closedDailyBars, deductZone } from "@/lib/maZones";
+import { closedDailyBars, deductZone, maLegend } from "@/lib/maZones";
 import { barsBehindCompletedSession } from "@/lib/sessionFreshness";
 import { formatBarLabel } from "@/lib/barTime";
 import { isSessionOpen, isTradingHours, taipeiParts } from "@/lib/time";
@@ -357,7 +357,7 @@ export function Terminal() {
                   });
                 }}>20日扣抵</button>
               </div>
-              <p className="hint">收盤高於扣抵值→均線往上；低於→往下。框是未來會扣掉的日K收盤範圍，較深的一段是規則用的未來5天。只用已收完的日K。</p>
+              <p className="hint">收盤高於扣抵值→均線往上；低於→往下。框是未來會扣掉的日K收盤範圍，較深的一段是規則用的未來5天。菱形是明天會扣掉的那一根。只用已收完的日K。</p>
               {deductLegend(books["1d"]?.bars ?? [], showMa60Deduct, showMa20Deduct).map((line) => <p key={line} className="deduct-line">{line}</p>)}
             </div>
           ) : null}
@@ -367,6 +367,8 @@ export function Terminal() {
             <span><i className="sw" style={{ background: "#3dbe8c" }} />下降主軌與平行線</span>
             <span><i className="sw" style={{ background: "#e0b15a" }} />中線與框</span>
             <span><i className="sw" style={{ background: "#7eb6ff" }} />力道投影</span>
+            {tf === "1d" ? <span><i className="sw" style={{ background: "#f0b429" }} />MA20</span> : null}
+            {tf === "1d" ? <span><i className="sw" style={{ background: "#5ec8ff" }} />MA60</span> : null}
             {session === "day" ? <span><i className="sw" style={{ background: "#c9a0ff" }} />夜盤高低（日盤圖參考）</span> : null}
             <span>紅漲綠跌。時間是台北時間，軸與十字線標這根 K 棒的收盤；十字線同時寫開盤。日 K 標交易日與 13:45 收盤。單指左右拖曳，雙指縮放。</span>
           </div>
@@ -506,6 +508,8 @@ function sessionStatus(session: MarketSession): string {
 function deductLegend(bars: Bar[], showMa60: boolean, showMa20: boolean): string[] {
   const closed = closedDailyBars(bars, Math.floor(Date.now() / 1000));
   const lines: string[] = [];
+  const averages = maLegend(closed);
+  if (averages) lines.push(averages);
   if (showMa60) {
     const zone = deductZone(closed, 60);
     if (zone) lines.push(zone.label);

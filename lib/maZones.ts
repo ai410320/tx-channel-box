@@ -91,6 +91,29 @@ export function maDeductNeedClose(bars: Bar[], length: number): number | null {
   return sorted[3];
 }
 
+export interface NextDeduct {
+  length: 20 | 60;
+  index: number;
+  close: number;
+  ma: number;
+}
+
+/** Tomorrow the average drops close[t-N+1]: MA20 uses t-19, MA60 uses t-59. */
+export function nextDeduct(bars: Bar[], length: 20 | 60): NextDeduct | null {
+  if (bars.length < length) return null;
+  const ma = movingAverage(bars, length).at(-1);
+  const index = bars.length - length;
+  if (ma == null || index < 0) return null;
+  return { length, index, close: bars[index].close, ma };
+}
+
+export function maLegend(bars: Bar[]): string | null {
+  const ma20 = nextDeduct(bars, 20);
+  const ma60 = nextDeduct(bars, 60);
+  if (!ma20 || !ma60) return null;
+  return `MA20 ${formatPoints(ma20.ma)}｜明日扣抵 ${formatPoints(ma20.close)}；MA60 ${formatPoints(ma60.ma)}｜明日扣抵 ${formatPoints(ma60.close)}`;
+}
+
 export function downRegimeReleaseClose(upperRail: number, atr: number, breakM: number): number {
   return upperRail + breakM * atr;
 }

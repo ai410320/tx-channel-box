@@ -15,7 +15,7 @@ import {
 } from "lightweight-charts";
 import { channelBounds, railPrice } from "@/lib/analysis";
 import { chartTimeUnix, formatAxisTick, formatBarCrosshair } from "@/lib/barTime";
-import { closedDailyBars, deductZone, formatPoints, movingAverage, type DeductZone } from "@/lib/maZones";
+import { closedDailyBars, deductZone, formatPoints, movingAverage, nextDeduct, type DeductZone } from "@/lib/maZones";
 import type { AnalysisResult, Bar, ChannelLine, MarketPayload, Timeframe } from "@/lib/types";
 
 interface Props {
@@ -112,8 +112,8 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
         };
       },
     });
-    const ma20 = chart.addSeries(LineSeries, { color: "#e0b15a", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
-    const ma60 = chart.addSeries(LineSeries, { color: "#7eb6ff", lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    const ma20 = chart.addSeries(LineSeries, { color: "#f0b429", lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    const ma60 = chart.addSeries(LineSeries, { color: "#5ec8ff", lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
     chartRef.current = chart;
     candleRef.current = candles;
     volumeRef.current = volume;
@@ -347,7 +347,6 @@ function drawDeductOverlay(
     showMa60 ? deductZone(closed, 60) : null,
     showMa20 ? deductZone(closed, 20) : null,
   ].filter((zone): zone is DeductZone => zone != null);
-  if (!zones.length) return;
   const indexOf = (closedIndex: number) => {
     const bar = closed[closedIndex];
     if (!bar) return null;
@@ -374,8 +373,8 @@ function drawDeductOverlay(
     zoneLeft = Math.min(zoneLeft, left);
     const top = Math.min(yHigh, yLow);
     const height = Math.max(2, Math.abs(yLow - yHigh));
-    const fill = zone.length === 60 ? "rgba(126,182,255,0.12)" : "rgba(224,177,90,0.12)";
-    const stroke = zone.length === 60 ? "rgba(126,182,255,0.75)" : "rgba(224,177,90,0.8)";
+    const fill = zone.length === 60 ? "rgba(94,200,255,0.12)" : "rgba(240,180,41,0.12)";
+    const stroke = zone.length === 60 ? "rgba(94,200,255,0.8)" : "rgba(240,180,41,0.85)";
     ctx.fillStyle = fill;
     ctx.strokeStyle = stroke;
     ctx.lineWidth = 1;
@@ -390,16 +389,36 @@ function drawDeductOverlay(
       const nyHigh = yOf(nextHigh);
       const nyLow = yOf(nextLow);
       if (nx1 != null && nx2 != null && nyHigh != null && nyLow != null) {
-        ctx.fillStyle = zone.length === 60 ? "rgba(126,182,255,0.32)" : "rgba(224,177,90,0.34)";
+        ctx.fillStyle = zone.length === 60 ? "rgba(94,200,255,0.34)" : "rgba(240,180,41,0.36)";
         ctx.fillRect(Math.min(nx1, nx2), Math.min(nyHigh, nyLow), Math.max(2, Math.abs(nx2 - nx1)), Math.max(2, Math.abs(nyLow - nyHigh)));
       }
     }
-    ctx.fillStyle = zone.length === 60 ? "#b9d7ff" : "#f0d7a2";
+    ctx.fillStyle = zone.length === 60 ? "#b9e7ff" : "#f6d48a";
     ctx.font = width < 520 ? "10px sans-serif" : "11px sans-serif";
     const text = width < 520
       ? `${zone.length}日扣抵 ${formatPoints(zone.low)}–${formatPoints(zone.high)}`
       : zone.label;
     ctx.fillText(text, left + 4, Math.max(12, top - 4));
+  }
+  for (const length of [20, 60] as const) {
+    const mark = nextDeduct(closed, length);
+    if (!mark) continue;
+    const chartIndex = indexOf(mark.index);
+    if (chartIndex == null) continue;
+    const x = xOf(chartIndex);
+    const y = yOf(mark.close);
+    if (x == null || y == null) continue;
+    const color = length === 60 ? "#5ec8ff" : "#f0b429";
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 7);
+    ctx.lineTo(x + 5, y);
+    ctx.lineTo(x, y + 7);
+    ctx.lineTo(x - 5, y);
+    ctx.closePath();
+    ctx.fill();
+    ctx.font = "10px sans-serif";
+    ctx.fillText(formatPoints(mark.close), x + 7, y - 8);
   }
   if (close != null && zoneLeft < width) {
     const y = yOf(close);

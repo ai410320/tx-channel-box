@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closedDailyBars, deductBlockNote, deductZone, downRegimeReleaseClose, maDeductNeedClose, movingAverage } from "../lib/maZones";
+import { closedDailyBars, deductBlockNote, deductZone, downRegimeReleaseClose, maDeductNeedClose, maLegend, movingAverage, nextDeduct } from "../lib/maZones";
 import { taipeiUnix } from "../lib/time";
 import type { Bar } from "../lib/types";
 
@@ -66,6 +66,19 @@ test("MA60 turns up only after the close clears the fourth of the next five dedu
     deductBlockNote(40300, 41100),
     "60日扣抵需站上約 40,300 才翻多；或日K收盤站上下降軌道上緣+0.5ATR（約 41,100）解除下降軌道",
   );
+});
+
+test("tomorrow deducts the bar N sessions back and the legend shows both averages", () => {
+  const bars = series(60);
+  const ma20 = nextDeduct(bars, 20);
+  const ma60 = nextDeduct(bars, 60);
+  assert.equal(ma20?.index, 40);
+  assert.equal(ma20?.close, 1040);
+  assert.equal(ma20?.ma, 1049.5);
+  assert.equal(ma60?.index, 0);
+  assert.equal(ma60?.close, 1000);
+  assert.equal(ma60?.ma, 1029.5);
+  assert.equal(maLegend(bars), "MA20 1,050｜明日扣抵 1,040；MA60 1,030｜明日扣抵 1,000");
 });
 
 test("moving average starts once the window is full", () => {
