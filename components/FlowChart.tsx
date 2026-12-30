@@ -9,7 +9,6 @@ export interface FlowSeries {
   color: string;
   data: FlowPoint[];
   axis?: "left" | "right";
-  dashed?: boolean;
 }
 
 function labelOf(time: unknown): string {

@@ -49,6 +49,8 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
   const scaleRef = useRef<{ low: number; high: number } | null>(null);
   const shownBarsRef = useRef<Bar[]>([]);
   const shownKeyRef = useRef("");
+  const rightPadRef = useRef(12);
+  const adjustingRef = useRef(false);
   const drawRef = useRef<() => void>(() => {});
   const [cross, setCross] = useState("移動十字線可看開高低收");
 
@@ -168,6 +170,21 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
       const yOf = (price: number) => series.priceToCoordinate(price);
       if (!currentAnalysis) return;
 
+      const plotWidth = Math.max(80, rect.width - ch.priceScale("right").width());
+      const compact = plotWidth < 560;
+      const gutter = compact ? 104 : 156;
+      const pad = compact ? 30 : 18;
+      if (pad !== rightPadRef.current && !adjustingRef.current) {
+        adjustingRef.current = true;
+        rightPadRef.current = pad;
+        ch.timeScale().applyOptions({ rightOffset: pad });
+        if (currentBars.length) {
+          if (timeframeRef.current === "1d") focusDailyDeducts(ch, currentBars, pad);
+          else ch.timeScale().fitContent();
+        }
+        adjustingRef.current = false;
+      }
+
       for (const box of currentAnalysis.boxes) {
         const x1 = xOf(box.i1);
         const x2 = xOf(Math.max(box.i2, box.i1 + 1));
@@ -182,10 +199,9 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
         ctx.strokeRect(x1, y1, Math.max(2, x2 - x1), y2 - y1);
         ctx.fillStyle = CHART.mid;
         ctx.font = "11px sans-serif";
-        ctx.fillText(box.label, x1 + 4, y1 - 4);
+        if (x1 + 4 + ctx.measureText(box.label).width < plotWidth - gutter) ctx.fillText(box.label, x1 + 4, y1 - 4);
       }
 
-      const plotWidth = Math.max(80, rect.width - ch.priceScale("right").width());
       const tags: EdgeTag[] = [];
       currentAnalysis.channels.forEach((channel, idx) => {
         tags.push(...drawChannel(ctx, channel, idx === 0, xOf, yOf, currentBars.length, plotWidth, currentAnalysis));
@@ -203,7 +219,13 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
           ctx.moveTo(0, y);
           ctx.lineTo(plotWidth, y);
           ctx.stroke();
-          tags.push({ y, text: `${line.label} ${formatPoints(line.price)}`, color: line.color, priority: 4 });
+          tags.push({
+            y,
+            text: `${line.label} ${formatPoints(line.price)}`,
+            shortText: `${line.shortLabel} ${formatPoints(line.price)}`,
+            color: line.color,
+            priority: 4,
+          });
         }
       }
       for (const line of closeLines(currentPayload, currentBars, range)) {
@@ -216,7 +238,13 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
         ctx.moveTo(0, y);
         ctx.lineTo(plotWidth, y);
         ctx.stroke();
-        tags.push({ y, text: `${line.label} ${formatPoints(line.price)}`, color: line.color, priority: line.label.includes("現價") || line.label.includes("收盤") || line.label.includes("日K收盤") ? 1 : 3 });
+        tags.push({
+          y,
+          text: `${line.label} ${formatPoints(line.price)}`,
+          shortText: `${line.shortLabel} ${formatPoints(line.price)}`,
+          color: line.color,
+          priority: line.label.includes("現價") || line.label.includes("收盤") || line.label.includes("日K收盤") ? 1 : 3,
+        });
       }
       if (timeframeRef.current === "1d") {
         const closed = closedDailyBars(currentBars, Math.floor(Date.now() / 1000));
@@ -228,13 +256,13 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
           if (price == null) continue;
           const y = yOf(price);
           if (y == null) continue;
-          tags.push({ y, text: `${label} ${formatPoints(price)}`, color, priority: 2 });
+          tags.push({ y, text: `${label} ${formatPoints(price)}`, shortText: `${label} ${formatPoints(price)}`, color, priority: 2 });
         }
       }
-      drawEdgeTags(ctx, tags, plotWidth, rect.height);
+      drawEdgeTags(ctx, tags, plotWidth, rect.height, compact, gutter);
 
       if (timeframeRef.current === "1d") {
-        drawDeductOverlay(ctx, ch, series, currentBars, rect.width, showMa60Ref.current, showMa20Ref.current);
+        drawDeductOverlay(ctx, ch, series, currentBars, rect.width, showMa60Ref.current, showMa20Ref.current, plotWidth - gutter);
       }
 
       for (const hint of currentAnalysis.hints) {
@@ -297,8 +325,15 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
     );
     paintMovingAverages(bars, frame, ma20Ref.current, ma60Ref.current, scaleRef, showMa60Deduct, showMa20Deduct);
 
+    const hostWidth = host.current?.getBoundingClientRect().width ?? 800;
+    const pad = hostWidth < 620 ? 30 : 18;
+    if (pad !== rightPadRef.current) {
+      rightPadRef.current = pad;
+      chart.timeScale().applyOptions({ rightOffset: pad });
+    }
+
     if (!sameView || !previousRange) {
-      if (frame === "1d") focusDailyDeducts(chart, bars);
+      if (frame === "1d") focusDailyDeducts(chart, bars, rightPadRef.current);
       else chart.timeScale().fitContent();
     } else {
       const restored = restoreRange(previousBars, bars, previousRange, timeframe);
@@ -358,7 +393,7 @@ function paintMovingAverages(
   };
 }
 
-function focusDailyDeducts(chart: IChartApi, bars: Bar[]) {
+function focusDailyDeducts(chart: IChartApi, bars: Bar[], rightPad: number) {
   const closed = closedDailyBars(bars, Math.floor(Date.now() / 1000));
   if (closed.length < 60) {
     chart.timeScale().fitContent();
@@ -370,7 +405,7 @@ function focusDailyDeducts(chart: IChartApi, bars: Bar[]) {
     chart.timeScale().fitContent();
     return;
   }
-  chart.timeScale().setVisibleLogicalRange({ from: startIndex - 1, to: bars.length + 12 });
+  chart.timeScale().setVisibleLogicalRange({ from: startIndex - 1, to: bars.length + rightPad });
 }
 
 function drawDeductOverlay(
@@ -381,6 +416,7 @@ function drawDeductOverlay(
   width: number,
   showMa60: boolean,
   showMa20: boolean,
+  labelLimit: number,
 ) {
   const closed = closedDailyBars(bars, Math.floor(Date.now() / 1000));
   const zones = [
@@ -432,7 +468,7 @@ function drawDeductOverlay(
         ctx.fillRect(Math.min(nx1, nx2), Math.min(nyHigh, nyLow), Math.max(2, Math.abs(nx2 - nx1)), Math.max(2, Math.abs(nyLow - nyHigh)));
       }
     }
-    if (width >= 520) {
+    if (width >= 520 && left + 4 + ctx.measureText(zone.label).width < labelLimit) {
       ctx.fillStyle = zone.length === 60 ? "#ffe08a" : "#b9e4ff";
       ctx.font = "11px sans-serif";
       ctx.fillText(zone.label, left + 4, Math.max(12, top - 4));
@@ -455,7 +491,7 @@ function drawDeductOverlay(
     ctx.lineTo(x - 5, y);
     ctx.closePath();
     ctx.fill();
-    if (width >= 520) {
+    if (width >= 520 && x + 7 + ctx.measureText(formatPoints(mark.close)).width < labelLimit) {
       ctx.font = "10px sans-serif";
       ctx.fillText(formatPoints(mark.close), x + 7, y - 8);
     }
@@ -512,16 +548,17 @@ function indexOfTime(bars: Bar[], time: number, timeframe: Timeframe): number | 
 interface EdgeTag {
   y: number;
   text: string;
+  shortText: string;
   color: string;
   priority: number;
 }
 
-function sessionLines(range: SessionRange): { price: number; label: string; color: string }[] {
-  const lines: { price: number; label: string; color: string }[] = [];
-  if (range.dayHigh != null) lines.push({ price: range.dayHigh, label: "日盤高", color: CHART.dayLevel });
-  if (range.dayLow != null) lines.push({ price: range.dayLow, label: "日盤低", color: CHART.dayLevel });
-  if (range.nightHigh != null) lines.push({ price: range.nightHigh, label: "夜盤高", color: CHART.night });
-  if (range.nightLow != null) lines.push({ price: range.nightLow, label: "夜盤低", color: CHART.night });
+function sessionLines(range: SessionRange): { price: number; label: string; shortLabel: string; color: string }[] {
+  const lines: { price: number; label: string; shortLabel: string; color: string }[] = [];
+  if (range.dayHigh != null) lines.push({ price: range.dayHigh, label: "日盤高", shortLabel: "日高", color: CHART.dayLevel });
+  if (range.dayLow != null) lines.push({ price: range.dayLow, label: "日盤低", shortLabel: "日低", color: CHART.dayLevel });
+  if (range.nightHigh != null) lines.push({ price: range.nightHigh, label: "夜盤高", shortLabel: "夜高", color: CHART.night });
+  if (range.nightLow != null) lines.push({ price: range.nightLow, label: "夜盤低", shortLabel: "夜低", color: CHART.night });
   return lines;
 }
 
@@ -529,17 +566,25 @@ function closeLines(
   payload: MarketPayload | null,
   bars: Bar[],
   range: SessionRange | null,
-): { price: number; label: string; color: string; width: number }[] {
-  const lines: { price: number; label: string; color: string; width: number }[] = [];
+): { price: number; label: string; shortLabel: string; color: string; width: number }[] {
+  const lines: { price: number; label: string; shortLabel: string; color: string; width: number }[] = [];
+  const shortOf = (label: string) => {
+    if (label.includes("現價")) return "現價";
+    if (label.includes("日K收盤") || label.includes("收盤")) return "收盤";
+    if (label.includes("日盤收")) return "日收";
+    if (label.includes("夜盤收")) return "夜收";
+    return "前收";
+  };
   const add = (price: number | null | undefined, label: string, color: string, width: number) => {
     if (price == null) return;
     const same = lines.find((line) => Math.round(line.price) === Math.round(price));
     if (same) {
       if (!same.label.includes(label)) same.label = `${same.label}／${label}`;
+      same.shortLabel = shortOf(same.label);
       same.width = Math.max(same.width, width);
       return;
     }
-    lines.push({ price, label, color, width });
+    lines.push({ price, label, shortLabel: shortOf(label), color, width });
   };
   add(range?.dayClose, "日盤收", CHART.dayLevel, 2);
   add(range?.nightClose, "夜盤收", CHART.night, 2);
@@ -553,23 +598,44 @@ function closeLines(
   return lines;
 }
 
-function drawEdgeTags(ctx: CanvasRenderingContext2D, tags: EdgeTag[], plotWidth: number, height: number) {
+function drawEdgeTags(
+  ctx: CanvasRenderingContext2D,
+  tags: EdgeTag[],
+  plotWidth: number,
+  height: number,
+  compact: boolean,
+  gutter: number,
+) {
   const ordered = tags
     .filter((tag) => tag.y >= 8 && tag.y <= height - 8)
     .sort((a, b) => a.priority - b.priority || a.y - b.y);
-  const taken: number[] = [];
-  const minGap = height < 420 ? 16 : 15;
+  const placed: { top: number; bottom: number }[] = [];
+  const step = 16;
+  const maxShift = compact ? 32 : 40;
+  ctx.font = compact ? "bold 10px sans-serif" : "bold 11px sans-serif";
   for (const tag of ordered) {
-    if (taken.some((y) => Math.abs(y - tag.y) < minGap)) continue;
-    ctx.font = "bold 11px sans-serif";
-    const width = ctx.measureText(tag.text).width + 8;
-    const left = Math.max(2, plotWidth - width - 4);
-    const top = Math.min(height - 16, Math.max(2, tag.y - 8));
-    ctx.fillStyle = "rgba(13,17,21,0.88)";
+    let text = compact ? tag.shortText : tag.text;
+    let width = ctx.measureText(text).width + 8;
+    if (width > gutter - 6) {
+      text = tag.shortText;
+      width = ctx.measureText(text).width + 8;
+    }
+    if (width > gutter - 4) continue;
+    let top: number | null = null;
+    for (const shift of [0, -step, step, -step * 2, step * 2]) {
+      if (Math.abs(shift) > maxShift) continue;
+      const candidate = Math.min(height - 17, Math.max(2, tag.y + shift - 8));
+      if (placed.some((item) => candidate < item.bottom + 1 && candidate + 15 > item.top - 1)) continue;
+      top = candidate;
+      break;
+    }
+    if (top == null) continue;
+    const left = Math.max(plotWidth - gutter + 2, plotWidth - width - 4);
+    ctx.fillStyle = "rgba(13,17,21,0.9)";
     ctx.fillRect(left, top, width, 15);
     ctx.fillStyle = tag.color;
-    ctx.fillText(tag.text, left + 4, top + 12);
-    taken.push(tag.y);
+    ctx.fillText(text, left + 4, top + 12);
+    placed.push({ top, bottom: top + 15 });
   }
 }
 
@@ -645,7 +711,13 @@ function drawChannel(
     const price = railPrice(channel, last) + offset;
     const y = yOf(price);
     if (y == null) continue;
-    tags.push({ y, text: `${name} ${edge} ${formatPoints(price)}`, color: edge === "中線" ? CHART.mid : ink, priority: 2 });
+    tags.push({
+      y,
+      text: `${name} ${edge} ${formatPoints(price)}`,
+      shortText: `${edge} ${formatPoints(price)}`,
+      color: edge === "中線" ? CHART.mid : ink,
+      priority: 2,
+    });
   }
   void channelBounds;
   void analysis;
