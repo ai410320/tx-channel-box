@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-29T20:58:59.013Z",
+  "updatedAt": "2026-12-30T02:45:56.239Z",
   "days": [
     {
       "date": "2026-12-24",
@@ -8631,6 +8631,4123 @@
           "callPut": "買權",
           "oi": 450,
           "close": 6.4
+        }
+      ]
+    },
+    {
+      "date": "2026-12-29",
+      "foreignEq": -101247.5,
+      "callNetAmt": 797926,
+      "putNetAmt": 49093,
+      "bias": 748833,
+      "foreignTx": -101994,
+      "foreignMtx": 102,
+      "foreignTmf": 14420,
+      "trustTx": 101311,
+      "trustMtx": -29,
+      "trustTmf": 0,
+      "dealerTx": -4364,
+      "dealerMtx": -7572,
+      "dealerTmf": -27847,
+      "foreignCallAmt": 797926,
+      "foreignPutAmt": 49093,
+      "trustCallAmt": -1936376,
+      "trustPutAmt": 351,
+      "dealerCallAmt": 1004857,
+      "dealerPutAmt": 136811,
+      "pcrOi": 63.76,
+      "pcrVol": 130.06,
+      "mtxOi": 28360,
+      "tmfOi": 78730,
+      "txOi": 124918,
+      "strikes": [
+        {
+          "month": "202612W5",
+          "strike": 32400,
+          "callPut": "賣權",
+          "oi": 851,
+          "close": 0.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 32500,
+          "callPut": "賣權",
+          "oi": 55,
+          "close": 0.4
+        },
+        {
+          "month": "202612W5",
+          "strike": 32600,
+          "callPut": "賣權",
+          "oi": 52,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 32700,
+          "callPut": "賣權",
+          "oi": 33,
+          "close": 0.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 32800,
+          "callPut": "賣權",
+          "oi": 14,
+          "close": 0.4
+        },
+        {
+          "month": "202612W5",
+          "strike": 32900,
+          "callPut": "賣權",
+          "oi": 29,
+          "close": 0.3
+        },
+        {
+          "month": "202612W5",
+          "strike": 33000,
+          "callPut": "賣權",
+          "oi": 224,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 33100,
+          "callPut": "賣權",
+          "oi": 48,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 33200,
+          "callPut": "賣權",
+          "oi": 18,
+          "close": 0.3
+        },
+        {
+          "month": "202612W5",
+          "strike": 33300,
+          "callPut": "賣權",
+          "oi": 31,
+          "close": 0.3
+        },
+        {
+          "month": "202612W5",
+          "strike": 33400,
+          "callPut": "賣權",
+          "oi": 30,
+          "close": 0.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 33500,
+          "callPut": "賣權",
+          "oi": 137,
+          "close": 0.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 33600,
+          "callPut": "賣權",
+          "oi": 21,
+          "close": 0.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 33700,
+          "callPut": "賣權",
+          "oi": 48,
+          "close": 0.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 33800,
+          "callPut": "賣權",
+          "oi": 27,
+          "close": 0.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 33900,
+          "callPut": "賣權",
+          "oi": 27,
+          "close": 0.4
+        },
+        {
+          "month": "202612W5",
+          "strike": 34000,
+          "callPut": "賣權",
+          "oi": 501,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 34100,
+          "callPut": "賣權",
+          "oi": 48,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 34200,
+          "callPut": "賣權",
+          "oi": 157,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 34300,
+          "callPut": "賣權",
+          "oi": 63,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 34400,
+          "callPut": "賣權",
+          "oi": 81,
+          "close": 0.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 34500,
+          "callPut": "賣權",
+          "oi": 164,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 34600,
+          "callPut": "賣權",
+          "oi": 143,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 34700,
+          "callPut": "賣權",
+          "oi": 109,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 34800,
+          "callPut": "賣權",
+          "oi": 141,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 34900,
+          "callPut": "賣權",
+          "oi": 113,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 35000,
+          "callPut": "賣權",
+          "oi": 1464,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 35050,
+          "callPut": "賣權",
+          "oi": 98,
+          "close": 0.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 35100,
+          "callPut": "買權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 35100,
+          "callPut": "賣權",
+          "oi": 196,
+          "close": 0.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 35150,
+          "callPut": "賣權",
+          "oi": 144,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 35200,
+          "callPut": "賣權",
+          "oi": 183,
+          "close": 0.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 35250,
+          "callPut": "賣權",
+          "oi": 78,
+          "close": 0.4
+        },
+        {
+          "month": "202612W5",
+          "strike": 35300,
+          "callPut": "賣權",
+          "oi": 203,
+          "close": 0.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 35350,
+          "callPut": "賣權",
+          "oi": 24,
+          "close": 0.6
+        },
+        {
+          "month": "202612W5",
+          "strike": 35400,
+          "callPut": "賣權",
+          "oi": 121,
+          "close": 0.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 35450,
+          "callPut": "賣權",
+          "oi": 40,
+          "close": 0.7
+        },
+        {
+          "month": "202612W5",
+          "strike": 35500,
+          "callPut": "賣權",
+          "oi": 480,
+          "close": 0.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 35550,
+          "callPut": "賣權",
+          "oi": 37,
+          "close": 0.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 35600,
+          "callPut": "賣權",
+          "oi": 82,
+          "close": 0.3
+        },
+        {
+          "month": "202612W5",
+          "strike": 35650,
+          "callPut": "賣權",
+          "oi": 47,
+          "close": 1
+        },
+        {
+          "month": "202612W5",
+          "strike": 35700,
+          "callPut": "買權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 35700,
+          "callPut": "賣權",
+          "oi": 223,
+          "close": 0.3
+        },
+        {
+          "month": "202612W5",
+          "strike": 35750,
+          "callPut": "賣權",
+          "oi": 81,
+          "close": 1
+        },
+        {
+          "month": "202612W5",
+          "strike": 35800,
+          "callPut": "買權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 35800,
+          "callPut": "賣權",
+          "oi": 139,
+          "close": 1
+        },
+        {
+          "month": "202612W5",
+          "strike": 35850,
+          "callPut": "賣權",
+          "oi": 44,
+          "close": 0.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 35900,
+          "callPut": "買權",
+          "oi": 2,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 35900,
+          "callPut": "賣權",
+          "oi": 98,
+          "close": 1
+        },
+        {
+          "month": "202612W5",
+          "strike": 35950,
+          "callPut": "賣權",
+          "oi": 96,
+          "close": 1
+        },
+        {
+          "month": "202612W5",
+          "strike": 36000,
+          "callPut": "買權",
+          "oi": 1,
+          "close": 2610
+        },
+        {
+          "month": "202612W5",
+          "strike": 36000,
+          "callPut": "賣權",
+          "oi": 2204,
+          "close": 0.8
+        },
+        {
+          "month": "202612W5",
+          "strike": 36050,
+          "callPut": "賣權",
+          "oi": 167,
+          "close": 1.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 36100,
+          "callPut": "賣權",
+          "oi": 136,
+          "close": 1
+        },
+        {
+          "month": "202612W5",
+          "strike": 36150,
+          "callPut": "買權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 36150,
+          "callPut": "賣權",
+          "oi": 93,
+          "close": 1.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 36200,
+          "callPut": "買權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 36200,
+          "callPut": "賣權",
+          "oi": 253,
+          "close": 1.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 36250,
+          "callPut": "賣權",
+          "oi": 80,
+          "close": 3
+        },
+        {
+          "month": "202612W5",
+          "strike": 36300,
+          "callPut": "賣權",
+          "oi": 517,
+          "close": 1.8
+        },
+        {
+          "month": "202612W5",
+          "strike": 36350,
+          "callPut": "賣權",
+          "oi": 137,
+          "close": 2
+        },
+        {
+          "month": "202612W5",
+          "strike": 36400,
+          "callPut": "賣權",
+          "oi": 359,
+          "close": 2.4
+        },
+        {
+          "month": "202612W5",
+          "strike": 36450,
+          "callPut": "買權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 36450,
+          "callPut": "賣權",
+          "oi": 117,
+          "close": 2.9
+        },
+        {
+          "month": "202612W5",
+          "strike": 36500,
+          "callPut": "買權",
+          "oi": 10,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 36500,
+          "callPut": "賣權",
+          "oi": 900,
+          "close": 3.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 36550,
+          "callPut": "買權",
+          "oi": 2,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 36550,
+          "callPut": "賣權",
+          "oi": 171,
+          "close": 3.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 36600,
+          "callPut": "買權",
+          "oi": 2,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 36600,
+          "callPut": "賣權",
+          "oi": 565,
+          "close": 4
+        },
+        {
+          "month": "202612W5",
+          "strike": 36650,
+          "callPut": "買權",
+          "oi": 23,
+          "close": 2390
+        },
+        {
+          "month": "202612W5",
+          "strike": 36650,
+          "callPut": "賣權",
+          "oi": 96,
+          "close": 6
+        },
+        {
+          "month": "202612W5",
+          "strike": 36700,
+          "callPut": "買權",
+          "oi": 2,
+          "close": 2190
+        },
+        {
+          "month": "202612W5",
+          "strike": 36700,
+          "callPut": "賣權",
+          "oi": 270,
+          "close": 5.6
+        },
+        {
+          "month": "202612W5",
+          "strike": 36750,
+          "callPut": "買權",
+          "oi": 50,
+          "close": 1990
+        },
+        {
+          "month": "202612W5",
+          "strike": 36750,
+          "callPut": "賣權",
+          "oi": 336,
+          "close": 6.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 36800,
+          "callPut": "買權",
+          "oi": 3616,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 36800,
+          "callPut": "賣權",
+          "oi": 1111,
+          "close": 6
+        },
+        {
+          "month": "202612W5",
+          "strike": 36850,
+          "callPut": "買權",
+          "oi": 69,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 36850,
+          "callPut": "賣權",
+          "oi": 165,
+          "close": 6.3
+        },
+        {
+          "month": "202612W5",
+          "strike": 36900,
+          "callPut": "買權",
+          "oi": 3627,
+          "close": 1690
+        },
+        {
+          "month": "202612W5",
+          "strike": 36900,
+          "callPut": "賣權",
+          "oi": 619,
+          "close": 8
+        },
+        {
+          "month": "202612W5",
+          "strike": 36950,
+          "callPut": "買權",
+          "oi": 14,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 36950,
+          "callPut": "賣權",
+          "oi": 303,
+          "close": 8.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 37000,
+          "callPut": "買權",
+          "oi": 75,
+          "close": 1900
+        },
+        {
+          "month": "202612W5",
+          "strike": 37000,
+          "callPut": "賣權",
+          "oi": 3379,
+          "close": 10.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 37050,
+          "callPut": "買權",
+          "oi": 16,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 37050,
+          "callPut": "賣權",
+          "oi": 292,
+          "close": 10.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 37100,
+          "callPut": "買權",
+          "oi": 27,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 37100,
+          "callPut": "賣權",
+          "oi": 342,
+          "close": 11.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 37150,
+          "callPut": "買權",
+          "oi": 22,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 37150,
+          "callPut": "賣權",
+          "oi": 191,
+          "close": 12
+        },
+        {
+          "month": "202612W5",
+          "strike": 37200,
+          "callPut": "買權",
+          "oi": 3621,
+          "close": 1800
+        },
+        {
+          "month": "202612W5",
+          "strike": 37200,
+          "callPut": "賣權",
+          "oi": 775,
+          "close": 14
+        },
+        {
+          "month": "202612W5",
+          "strike": 37250,
+          "callPut": "買權",
+          "oi": 30,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 37250,
+          "callPut": "賣權",
+          "oi": 95,
+          "close": 16.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 37300,
+          "callPut": "買權",
+          "oi": 1246,
+          "close": 1580
+        },
+        {
+          "month": "202612W5",
+          "strike": 37300,
+          "callPut": "賣權",
+          "oi": 415,
+          "close": 17.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 37350,
+          "callPut": "買權",
+          "oi": 41,
+          "close": 1690
+        },
+        {
+          "month": "202612W5",
+          "strike": 37350,
+          "callPut": "賣權",
+          "oi": 198,
+          "close": 20.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 37400,
+          "callPut": "買權",
+          "oi": 50,
+          "close": 1600
+        },
+        {
+          "month": "202612W5",
+          "strike": 37400,
+          "callPut": "賣權",
+          "oi": 513,
+          "close": 20
+        },
+        {
+          "month": "202612W5",
+          "strike": 37450,
+          "callPut": "買權",
+          "oi": 42,
+          "close": 1400
+        },
+        {
+          "month": "202612W5",
+          "strike": 37450,
+          "callPut": "賣權",
+          "oi": 172,
+          "close": 21.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 37500,
+          "callPut": "買權",
+          "oi": 2044,
+          "close": 1430
+        },
+        {
+          "month": "202612W5",
+          "strike": 37500,
+          "callPut": "賣權",
+          "oi": 1642,
+          "close": 27.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 37550,
+          "callPut": "買權",
+          "oi": 66,
+          "close": 1220
+        },
+        {
+          "month": "202612W5",
+          "strike": 37550,
+          "callPut": "賣權",
+          "oi": 132,
+          "close": 26.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 37600,
+          "callPut": "買權",
+          "oi": 176,
+          "close": 1350
+        },
+        {
+          "month": "202612W5",
+          "strike": 37600,
+          "callPut": "賣權",
+          "oi": 440,
+          "close": 33.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 37650,
+          "callPut": "買權",
+          "oi": 80,
+          "close": 1220
+        },
+        {
+          "month": "202612W5",
+          "strike": 37650,
+          "callPut": "賣權",
+          "oi": 226,
+          "close": 36
+        },
+        {
+          "month": "202612W5",
+          "strike": 37700,
+          "callPut": "買權",
+          "oi": 428,
+          "close": 1070
+        },
+        {
+          "month": "202612W5",
+          "strike": 37700,
+          "callPut": "賣權",
+          "oi": 547,
+          "close": 42
+        },
+        {
+          "month": "202612W5",
+          "strike": 37750,
+          "callPut": "買權",
+          "oi": 104,
+          "close": 1030
+        },
+        {
+          "month": "202612W5",
+          "strike": 37750,
+          "callPut": "賣權",
+          "oi": 260,
+          "close": 43.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 37800,
+          "callPut": "買權",
+          "oi": 324,
+          "close": 1040
+        },
+        {
+          "month": "202612W5",
+          "strike": 37800,
+          "callPut": "賣權",
+          "oi": 1817,
+          "close": 50
+        },
+        {
+          "month": "202612W5",
+          "strike": 37850,
+          "callPut": "買權",
+          "oi": 80,
+          "close": 1150
+        },
+        {
+          "month": "202612W5",
+          "strike": 37850,
+          "callPut": "賣權",
+          "oi": 289,
+          "close": 55
+        },
+        {
+          "month": "202612W5",
+          "strike": 37900,
+          "callPut": "買權",
+          "oi": 238,
+          "close": 1060
+        },
+        {
+          "month": "202612W5",
+          "strike": 37900,
+          "callPut": "賣權",
+          "oi": 526,
+          "close": 62
+        },
+        {
+          "month": "202612W5",
+          "strike": 37950,
+          "callPut": "買權",
+          "oi": 89,
+          "close": 1000
+        },
+        {
+          "month": "202612W5",
+          "strike": 37950,
+          "callPut": "賣權",
+          "oi": 232,
+          "close": 67
+        },
+        {
+          "month": "202612W5",
+          "strike": 38000,
+          "callPut": "買權",
+          "oi": 1024,
+          "close": 910
+        },
+        {
+          "month": "202612W5",
+          "strike": 38000,
+          "callPut": "賣權",
+          "oi": 1942,
+          "close": 74
+        },
+        {
+          "month": "202612W5",
+          "strike": 38050,
+          "callPut": "買權",
+          "oi": 104,
+          "close": 880
+        },
+        {
+          "month": "202612W5",
+          "strike": 38050,
+          "callPut": "賣權",
+          "oi": 526,
+          "close": 82
+        },
+        {
+          "month": "202612W5",
+          "strike": 38100,
+          "callPut": "買權",
+          "oi": 211,
+          "close": 845
+        },
+        {
+          "month": "202612W5",
+          "strike": 38100,
+          "callPut": "賣權",
+          "oi": 307,
+          "close": 91
+        },
+        {
+          "month": "202612W5",
+          "strike": 38150,
+          "callPut": "買權",
+          "oi": 243,
+          "close": 815
+        },
+        {
+          "month": "202612W5",
+          "strike": 38150,
+          "callPut": "賣權",
+          "oi": 131,
+          "close": 99
+        },
+        {
+          "month": "202612W5",
+          "strike": 38200,
+          "callPut": "買權",
+          "oi": 343,
+          "close": 735
+        },
+        {
+          "month": "202612W5",
+          "strike": 38200,
+          "callPut": "賣權",
+          "oi": 588,
+          "close": 108
+        },
+        {
+          "month": "202612W5",
+          "strike": 38250,
+          "callPut": "買權",
+          "oi": 115,
+          "close": 750
+        },
+        {
+          "month": "202612W5",
+          "strike": 38250,
+          "callPut": "賣權",
+          "oi": 497,
+          "close": 120
+        },
+        {
+          "month": "202612W5",
+          "strike": 38300,
+          "callPut": "買權",
+          "oi": 353,
+          "close": 700
+        },
+        {
+          "month": "202612W5",
+          "strike": 38300,
+          "callPut": "賣權",
+          "oi": 377,
+          "close": 130
+        },
+        {
+          "month": "202612W5",
+          "strike": 38350,
+          "callPut": "買權",
+          "oi": 89,
+          "close": 655
+        },
+        {
+          "month": "202612W5",
+          "strike": 38350,
+          "callPut": "賣權",
+          "oi": 127,
+          "close": 128
+        },
+        {
+          "month": "202612W5",
+          "strike": 38400,
+          "callPut": "買權",
+          "oi": 304,
+          "close": 595
+        },
+        {
+          "month": "202612W5",
+          "strike": 38400,
+          "callPut": "賣權",
+          "oi": 246,
+          "close": 158
+        },
+        {
+          "month": "202612W5",
+          "strike": 38450,
+          "callPut": "買權",
+          "oi": 101,
+          "close": 570
+        },
+        {
+          "month": "202612W5",
+          "strike": 38450,
+          "callPut": "賣權",
+          "oi": 125,
+          "close": 166
+        },
+        {
+          "month": "202612W5",
+          "strike": 38500,
+          "callPut": "買權",
+          "oi": 820,
+          "close": 520
+        },
+        {
+          "month": "202612W5",
+          "strike": 38500,
+          "callPut": "賣權",
+          "oi": 785,
+          "close": 186
+        },
+        {
+          "month": "202612W5",
+          "strike": 38550,
+          "callPut": "買權",
+          "oi": 98,
+          "close": 505
+        },
+        {
+          "month": "202612W5",
+          "strike": 38550,
+          "callPut": "賣權",
+          "oi": 155,
+          "close": 203
+        },
+        {
+          "month": "202612W5",
+          "strike": 38600,
+          "callPut": "買權",
+          "oi": 421,
+          "close": 456
+        },
+        {
+          "month": "202612W5",
+          "strike": 38600,
+          "callPut": "賣權",
+          "oi": 394,
+          "close": 216
+        },
+        {
+          "month": "202612W5",
+          "strike": 38650,
+          "callPut": "買權",
+          "oi": 246,
+          "close": 426
+        },
+        {
+          "month": "202612W5",
+          "strike": 38650,
+          "callPut": "賣權",
+          "oi": 129,
+          "close": 239
+        },
+        {
+          "month": "202612W5",
+          "strike": 38700,
+          "callPut": "買權",
+          "oi": 505,
+          "close": 395
+        },
+        {
+          "month": "202612W5",
+          "strike": 38700,
+          "callPut": "賣權",
+          "oi": 720,
+          "close": 259
+        },
+        {
+          "month": "202612W5",
+          "strike": 38750,
+          "callPut": "買權",
+          "oi": 284,
+          "close": 367
+        },
+        {
+          "month": "202612W5",
+          "strike": 38750,
+          "callPut": "賣權",
+          "oi": 119,
+          "close": 269
+        },
+        {
+          "month": "202612W5",
+          "strike": 38800,
+          "callPut": "買權",
+          "oi": 1891,
+          "close": 334
+        },
+        {
+          "month": "202612W5",
+          "strike": 38800,
+          "callPut": "賣權",
+          "oi": 321,
+          "close": 303
+        },
+        {
+          "month": "202612W5",
+          "strike": 38850,
+          "callPut": "買權",
+          "oi": 214,
+          "close": 322
+        },
+        {
+          "month": "202612W5",
+          "strike": 38850,
+          "callPut": "賣權",
+          "oi": 121,
+          "close": 311
+        },
+        {
+          "month": "202612W5",
+          "strike": 38900,
+          "callPut": "買權",
+          "oi": 661,
+          "close": 287
+        },
+        {
+          "month": "202612W5",
+          "strike": 38900,
+          "callPut": "賣權",
+          "oi": 244,
+          "close": 352
+        },
+        {
+          "month": "202612W5",
+          "strike": 38950,
+          "callPut": "買權",
+          "oi": 274,
+          "close": 262
+        },
+        {
+          "month": "202612W5",
+          "strike": 38950,
+          "callPut": "賣權",
+          "oi": 67,
+          "close": 368
+        },
+        {
+          "month": "202612W5",
+          "strike": 39000,
+          "callPut": "買權",
+          "oi": 2132,
+          "close": 241
+        },
+        {
+          "month": "202612W5",
+          "strike": 39000,
+          "callPut": "賣權",
+          "oi": 363,
+          "close": 404
+        },
+        {
+          "month": "202612W5",
+          "strike": 39050,
+          "callPut": "買權",
+          "oi": 390,
+          "close": 217
+        },
+        {
+          "month": "202612W5",
+          "strike": 39050,
+          "callPut": "賣權",
+          "oi": 35,
+          "close": 430
+        },
+        {
+          "month": "202612W5",
+          "strike": 39100,
+          "callPut": "買權",
+          "oi": 493,
+          "close": 199
+        },
+        {
+          "month": "202612W5",
+          "strike": 39100,
+          "callPut": "賣權",
+          "oi": 48,
+          "close": 456
+        },
+        {
+          "month": "202612W5",
+          "strike": 39150,
+          "callPut": "買權",
+          "oi": 222,
+          "close": 176
+        },
+        {
+          "month": "202612W5",
+          "strike": 39150,
+          "callPut": "賣權",
+          "oi": 22,
+          "close": 484
+        },
+        {
+          "month": "202612W5",
+          "strike": 39200,
+          "callPut": "買權",
+          "oi": 581,
+          "close": 161
+        },
+        {
+          "month": "202612W5",
+          "strike": 39200,
+          "callPut": "賣權",
+          "oi": 50,
+          "close": 515
+        },
+        {
+          "month": "202612W5",
+          "strike": 39250,
+          "callPut": "買權",
+          "oi": 414,
+          "close": 144
+        },
+        {
+          "month": "202612W5",
+          "strike": 39250,
+          "callPut": "賣權",
+          "oi": 13,
+          "close": 550
+        },
+        {
+          "month": "202612W5",
+          "strike": 39300,
+          "callPut": "買權",
+          "oi": 572,
+          "close": 126
+        },
+        {
+          "month": "202612W5",
+          "strike": 39300,
+          "callPut": "賣權",
+          "oi": 11,
+          "close": 560
+        },
+        {
+          "month": "202612W5",
+          "strike": 39350,
+          "callPut": "買權",
+          "oi": 143,
+          "close": 117
+        },
+        {
+          "month": "202612W5",
+          "strike": 39350,
+          "callPut": "賣權",
+          "oi": 7,
+          "close": 640
+        },
+        {
+          "month": "202612W5",
+          "strike": 39400,
+          "callPut": "買權",
+          "oi": 393,
+          "close": 104
+        },
+        {
+          "month": "202612W5",
+          "strike": 39400,
+          "callPut": "賣權",
+          "oi": 23,
+          "close": 685
+        },
+        {
+          "month": "202612W5",
+          "strike": 39450,
+          "callPut": "買權",
+          "oi": 199,
+          "close": 91
+        },
+        {
+          "month": "202612W5",
+          "strike": 39450,
+          "callPut": "賣權",
+          "oi": 20,
+          "close": 665
+        },
+        {
+          "month": "202612W5",
+          "strike": 39500,
+          "callPut": "買權",
+          "oi": 3135,
+          "close": 80
+        },
+        {
+          "month": "202612W5",
+          "strike": 39500,
+          "callPut": "賣權",
+          "oi": 44,
+          "close": 700
+        },
+        {
+          "month": "202612W5",
+          "strike": 39550,
+          "callPut": "買權",
+          "oi": 218,
+          "close": 70
+        },
+        {
+          "month": "202612W5",
+          "strike": 39550,
+          "callPut": "賣權",
+          "oi": 7,
+          "close": 770
+        },
+        {
+          "month": "202612W5",
+          "strike": 39600,
+          "callPut": "買權",
+          "oi": 4243,
+          "close": 61
+        },
+        {
+          "month": "202612W5",
+          "strike": 39600,
+          "callPut": "賣權",
+          "oi": 9,
+          "close": 795
+        },
+        {
+          "month": "202612W5",
+          "strike": 39650,
+          "callPut": "買權",
+          "oi": 254,
+          "close": 54
+        },
+        {
+          "month": "202612W5",
+          "strike": 39650,
+          "callPut": "賣權",
+          "oi": 3,
+          "close": 825
+        },
+        {
+          "month": "202612W5",
+          "strike": 39700,
+          "callPut": "買權",
+          "oi": 618,
+          "close": 46.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 39700,
+          "callPut": "賣權",
+          "oi": 4,
+          "close": 870
+        },
+        {
+          "month": "202612W5",
+          "strike": 39750,
+          "callPut": "買權",
+          "oi": 106,
+          "close": 40
+        },
+        {
+          "month": "202612W5",
+          "strike": 39750,
+          "callPut": "賣權",
+          "oi": 4,
+          "close": 1100
+        },
+        {
+          "month": "202612W5",
+          "strike": 39800,
+          "callPut": "買權",
+          "oi": 678,
+          "close": 34.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 39800,
+          "callPut": "賣權",
+          "oi": 5,
+          "close": 875
+        },
+        {
+          "month": "202612W5",
+          "strike": 39850,
+          "callPut": "買權",
+          "oi": 142,
+          "close": 32
+        },
+        {
+          "month": "202612W5",
+          "strike": 39900,
+          "callPut": "買權",
+          "oi": 665,
+          "close": 25.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 39900,
+          "callPut": "賣權",
+          "oi": 6,
+          "close": 1190
+        },
+        {
+          "month": "202612W5",
+          "strike": 39950,
+          "callPut": "買權",
+          "oi": 201,
+          "close": 22.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 40000,
+          "callPut": "買權",
+          "oi": 2721,
+          "close": 20
+        },
+        {
+          "month": "202612W5",
+          "strike": 40000,
+          "callPut": "賣權",
+          "oi": 20,
+          "close": 1170
+        },
+        {
+          "month": "202612W5",
+          "strike": 40050,
+          "callPut": "買權",
+          "oi": 109,
+          "close": 17
+        },
+        {
+          "month": "202612W5",
+          "strike": 40100,
+          "callPut": "買權",
+          "oi": 520,
+          "close": 15
+        },
+        {
+          "month": "202612W5",
+          "strike": 40150,
+          "callPut": "買權",
+          "oi": 212,
+          "close": 13
+        },
+        {
+          "month": "202612W5",
+          "strike": 40200,
+          "callPut": "買權",
+          "oi": 376,
+          "close": 11
+        },
+        {
+          "month": "202612W5",
+          "strike": 40250,
+          "callPut": "買權",
+          "oi": 118,
+          "close": 9.9
+        },
+        {
+          "month": "202612W5",
+          "strike": 40300,
+          "callPut": "買權",
+          "oi": 421,
+          "close": 8.8
+        },
+        {
+          "month": "202612W5",
+          "strike": 40350,
+          "callPut": "買權",
+          "oi": 50,
+          "close": 7.8
+        },
+        {
+          "month": "202612W5",
+          "strike": 40400,
+          "callPut": "買權",
+          "oi": 96,
+          "close": 6.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 40400,
+          "callPut": "賣權",
+          "oi": 3,
+          "close": 1700
+        },
+        {
+          "month": "202612W5",
+          "strike": 40450,
+          "callPut": "買權",
+          "oi": 128,
+          "close": 5
+        },
+        {
+          "month": "202612W5",
+          "strike": 40500,
+          "callPut": "買權",
+          "oi": 703,
+          "close": 5.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 40550,
+          "callPut": "買權",
+          "oi": 27,
+          "close": 2.9
+        },
+        {
+          "month": "202612W5",
+          "strike": 40600,
+          "callPut": "買權",
+          "oi": 356,
+          "close": 4.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 40600,
+          "callPut": "賣權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 40650,
+          "callPut": "買權",
+          "oi": 21,
+          "close": 3
+        },
+        {
+          "month": "202612W5",
+          "strike": 40650,
+          "callPut": "賣權",
+          "oi": 2,
+          "close": 1800
+        },
+        {
+          "month": "202612W5",
+          "strike": 40700,
+          "callPut": "買權",
+          "oi": 161,
+          "close": 3.4
+        },
+        {
+          "month": "202612W5",
+          "strike": 40800,
+          "callPut": "買權",
+          "oi": 876,
+          "close": 2.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 40800,
+          "callPut": "賣權",
+          "oi": 15,
+          "close": 1940
+        },
+        {
+          "month": "202612W5",
+          "strike": 40900,
+          "callPut": "買權",
+          "oi": 75,
+          "close": 2
+        },
+        {
+          "month": "202612W5",
+          "strike": 41000,
+          "callPut": "買權",
+          "oi": 1392,
+          "close": 1.9
+        },
+        {
+          "month": "202612W5",
+          "strike": 41100,
+          "callPut": "買權",
+          "oi": 49,
+          "close": 1.3
+        },
+        {
+          "month": "202612W5",
+          "strike": 41200,
+          "callPut": "買權",
+          "oi": 217,
+          "close": 0.6
+        },
+        {
+          "month": "202612W5",
+          "strike": 41300,
+          "callPut": "買權",
+          "oi": 130,
+          "close": 1
+        },
+        {
+          "month": "202612W5",
+          "strike": 41400,
+          "callPut": "買權",
+          "oi": 101,
+          "close": 0.4
+        },
+        {
+          "month": "202612W5",
+          "strike": 41500,
+          "callPut": "買權",
+          "oi": 853,
+          "close": 1
+        },
+        {
+          "month": "202612W5",
+          "strike": 41600,
+          "callPut": "買權",
+          "oi": 108,
+          "close": 0.8
+        },
+        {
+          "month": "202612W5",
+          "strike": 41700,
+          "callPut": "買權",
+          "oi": 116,
+          "close": 0.5
+        },
+        {
+          "month": "202612W5",
+          "strike": 41800,
+          "callPut": "買權",
+          "oi": 104,
+          "close": 0.3
+        },
+        {
+          "month": "202612W5",
+          "strike": 41900,
+          "callPut": "買權",
+          "oi": 59,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 42000,
+          "callPut": "買權",
+          "oi": 840,
+          "close": 0.2
+        },
+        {
+          "month": "202612W5",
+          "strike": 42000,
+          "callPut": "賣權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 42100,
+          "callPut": "買權",
+          "oi": 28,
+          "close": 0.3
+        },
+        {
+          "month": "202612W5",
+          "strike": 42200,
+          "callPut": "買權",
+          "oi": 8,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 42300,
+          "callPut": "買權",
+          "oi": 101,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 42400,
+          "callPut": "買權",
+          "oi": 3,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 42500,
+          "callPut": "買權",
+          "oi": 2026,
+          "close": 0.3
+        },
+        {
+          "month": "202612W5",
+          "strike": 42600,
+          "callPut": "買權",
+          "oi": 32,
+          "close": 0.4
+        },
+        {
+          "month": "202612W5",
+          "strike": 42700,
+          "callPut": "買權",
+          "oi": 14,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 42800,
+          "callPut": "買權",
+          "oi": 7,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 42900,
+          "callPut": "買權",
+          "oi": 13,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 43000,
+          "callPut": "買權",
+          "oi": 46,
+          "close": 0.1
+        },
+        {
+          "month": "202612W5",
+          "strike": 43100,
+          "callPut": "買權",
+          "oi": 6,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 43200,
+          "callPut": "買權",
+          "oi": 2,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 43300,
+          "callPut": "買權",
+          "oi": 11,
+          "close": null
+        },
+        {
+          "month": "202612W5",
+          "strike": 43400,
+          "callPut": "買權",
+          "oi": 14,
+          "close": 0.3
+        },
+        {
+          "month": "202612W5",
+          "strike": 43500,
+          "callPut": "買權",
+          "oi": 1114,
+          "close": 0.3
+        },
+        {
+          "month": "202701",
+          "strike": 30600,
+          "callPut": "賣權",
+          "oi": 1340,
+          "close": 76
+        },
+        {
+          "month": "202701",
+          "strike": 30700,
+          "callPut": "賣權",
+          "oi": 60,
+          "close": 83
+        },
+        {
+          "month": "202701",
+          "strike": 30800,
+          "callPut": "賣權",
+          "oi": 37,
+          "close": 85
+        },
+        {
+          "month": "202701",
+          "strike": 30900,
+          "callPut": "賣權",
+          "oi": 12,
+          "close": 87
+        },
+        {
+          "month": "202701",
+          "strike": 31000,
+          "callPut": "買權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 31000,
+          "callPut": "賣權",
+          "oi": 391,
+          "close": 86
+        },
+        {
+          "month": "202701",
+          "strike": 31100,
+          "callPut": "賣權",
+          "oi": 29,
+          "close": 89
+        },
+        {
+          "month": "202701",
+          "strike": 31200,
+          "callPut": "賣權",
+          "oi": 25,
+          "close": 105
+        },
+        {
+          "month": "202701",
+          "strike": 31300,
+          "callPut": "賣權",
+          "oi": 21,
+          "close": 94
+        },
+        {
+          "month": "202701",
+          "strike": 31400,
+          "callPut": "賣權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 31500,
+          "callPut": "賣權",
+          "oi": 257,
+          "close": 107
+        },
+        {
+          "month": "202701",
+          "strike": 31600,
+          "callPut": "賣權",
+          "oi": 32,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 31700,
+          "callPut": "賣權",
+          "oi": 20,
+          "close": 105
+        },
+        {
+          "month": "202701",
+          "strike": 31800,
+          "callPut": "買權",
+          "oi": 7,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 31800,
+          "callPut": "賣權",
+          "oi": 15,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 31900,
+          "callPut": "賣權",
+          "oi": 6,
+          "close": 111
+        },
+        {
+          "month": "202701",
+          "strike": 32000,
+          "callPut": "賣權",
+          "oi": 395,
+          "close": 116
+        },
+        {
+          "month": "202701",
+          "strike": 32100,
+          "callPut": "賣權",
+          "oi": 6,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 32200,
+          "callPut": "賣權",
+          "oi": 44,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 32300,
+          "callPut": "賣權",
+          "oi": 14,
+          "close": 138
+        },
+        {
+          "month": "202701",
+          "strike": 32400,
+          "callPut": "賣權",
+          "oi": 17,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 32500,
+          "callPut": "賣權",
+          "oi": 33,
+          "close": 145
+        },
+        {
+          "month": "202701",
+          "strike": 32600,
+          "callPut": "賣權",
+          "oi": 29,
+          "close": 145
+        },
+        {
+          "month": "202701",
+          "strike": 32700,
+          "callPut": "買權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 32700,
+          "callPut": "賣權",
+          "oi": 16,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 32800,
+          "callPut": "賣權",
+          "oi": 27,
+          "close": 151
+        },
+        {
+          "month": "202701",
+          "strike": 32900,
+          "callPut": "賣權",
+          "oi": 16,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 33000,
+          "callPut": "買權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 33000,
+          "callPut": "賣權",
+          "oi": 322,
+          "close": 165
+        },
+        {
+          "month": "202701",
+          "strike": 33100,
+          "callPut": "賣權",
+          "oi": 79,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 33200,
+          "callPut": "賣權",
+          "oi": 18,
+          "close": 165
+        },
+        {
+          "month": "202701",
+          "strike": 33300,
+          "callPut": "賣權",
+          "oi": 31,
+          "close": 200
+        },
+        {
+          "month": "202701",
+          "strike": 33400,
+          "callPut": "賣權",
+          "oi": 56,
+          "close": 178
+        },
+        {
+          "month": "202701",
+          "strike": 33500,
+          "callPut": "賣權",
+          "oi": 171,
+          "close": 203
+        },
+        {
+          "month": "202701",
+          "strike": 33600,
+          "callPut": "買權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 33600,
+          "callPut": "賣權",
+          "oi": 27,
+          "close": 230
+        },
+        {
+          "month": "202701",
+          "strike": 33700,
+          "callPut": "賣權",
+          "oi": 47,
+          "close": 207
+        },
+        {
+          "month": "202701",
+          "strike": 33800,
+          "callPut": "買權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 33800,
+          "callPut": "賣權",
+          "oi": 43,
+          "close": 222
+        },
+        {
+          "month": "202701",
+          "strike": 33900,
+          "callPut": "賣權",
+          "oi": 24,
+          "close": 272
+        },
+        {
+          "month": "202701",
+          "strike": 34000,
+          "callPut": "賣權",
+          "oi": 267,
+          "close": 238
+        },
+        {
+          "month": "202701",
+          "strike": 34100,
+          "callPut": "買權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 34100,
+          "callPut": "賣權",
+          "oi": 18,
+          "close": 222
+        },
+        {
+          "month": "202701",
+          "strike": 34200,
+          "callPut": "賣權",
+          "oi": 8,
+          "close": 245
+        },
+        {
+          "month": "202701",
+          "strike": 34300,
+          "callPut": "賣權",
+          "oi": 60,
+          "close": 300
+        },
+        {
+          "month": "202701",
+          "strike": 34400,
+          "callPut": "賣權",
+          "oi": 49,
+          "close": 266
+        },
+        {
+          "month": "202701",
+          "strike": 34500,
+          "callPut": "買權",
+          "oi": 6,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 34500,
+          "callPut": "賣權",
+          "oi": 232,
+          "close": 278
+        },
+        {
+          "month": "202701",
+          "strike": 34600,
+          "callPut": "賣權",
+          "oi": 29,
+          "close": 295
+        },
+        {
+          "month": "202701",
+          "strike": 34700,
+          "callPut": "賣權",
+          "oi": 10,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 34800,
+          "callPut": "賣權",
+          "oi": 14,
+          "close": 307
+        },
+        {
+          "month": "202701",
+          "strike": 34900,
+          "callPut": "賣權",
+          "oi": 109,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 35000,
+          "callPut": "買權",
+          "oi": 9,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 35000,
+          "callPut": "賣權",
+          "oi": 732,
+          "close": 340
+        },
+        {
+          "month": "202701",
+          "strike": 35100,
+          "callPut": "買權",
+          "oi": 2,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 35100,
+          "callPut": "賣權",
+          "oi": 5,
+          "close": 360
+        },
+        {
+          "month": "202701",
+          "strike": 35200,
+          "callPut": "買權",
+          "oi": 2,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 35200,
+          "callPut": "賣權",
+          "oi": 41,
+          "close": 386
+        },
+        {
+          "month": "202701",
+          "strike": 35300,
+          "callPut": "賣權",
+          "oi": 18,
+          "close": 350
+        },
+        {
+          "month": "202701",
+          "strike": 35400,
+          "callPut": "賣權",
+          "oi": 54,
+          "close": 392
+        },
+        {
+          "month": "202701",
+          "strike": 35500,
+          "callPut": "買權",
+          "oi": 4,
+          "close": 4010
+        },
+        {
+          "month": "202701",
+          "strike": 35500,
+          "callPut": "賣權",
+          "oi": 427,
+          "close": 402
+        },
+        {
+          "month": "202701",
+          "strike": 35600,
+          "callPut": "買權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 35600,
+          "callPut": "賣權",
+          "oi": 160,
+          "close": 425
+        },
+        {
+          "month": "202701",
+          "strike": 35700,
+          "callPut": "買權",
+          "oi": 3,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 35700,
+          "callPut": "賣權",
+          "oi": 66,
+          "close": 451
+        },
+        {
+          "month": "202701",
+          "strike": 35800,
+          "callPut": "買權",
+          "oi": 3,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 35800,
+          "callPut": "賣權",
+          "oi": 39,
+          "close": 475
+        },
+        {
+          "month": "202701",
+          "strike": 35900,
+          "callPut": "買權",
+          "oi": 4,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 35900,
+          "callPut": "賣權",
+          "oi": 63,
+          "close": 463
+        },
+        {
+          "month": "202701",
+          "strike": 36000,
+          "callPut": "買權",
+          "oi": 58,
+          "close": 3300
+        },
+        {
+          "month": "202701",
+          "strike": 36000,
+          "callPut": "賣權",
+          "oi": 740,
+          "close": 485
+        },
+        {
+          "month": "202701",
+          "strike": 36100,
+          "callPut": "買權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 36100,
+          "callPut": "賣權",
+          "oi": 91,
+          "close": 510
+        },
+        {
+          "month": "202701",
+          "strike": 36200,
+          "callPut": "買權",
+          "oi": 9,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 36200,
+          "callPut": "賣權",
+          "oi": 49,
+          "close": 515
+        },
+        {
+          "month": "202701",
+          "strike": 36300,
+          "callPut": "買權",
+          "oi": 6,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 36300,
+          "callPut": "賣權",
+          "oi": 33,
+          "close": 555
+        },
+        {
+          "month": "202701",
+          "strike": 36400,
+          "callPut": "買權",
+          "oi": 7,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 36400,
+          "callPut": "賣權",
+          "oi": 63,
+          "close": 695
+        },
+        {
+          "month": "202701",
+          "strike": 36500,
+          "callPut": "買權",
+          "oi": 13,
+          "close": 3110
+        },
+        {
+          "month": "202701",
+          "strike": 36500,
+          "callPut": "賣權",
+          "oi": 365,
+          "close": 600
+        },
+        {
+          "month": "202701",
+          "strike": 36600,
+          "callPut": "買權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 36600,
+          "callPut": "賣權",
+          "oi": 59,
+          "close": 650
+        },
+        {
+          "month": "202701",
+          "strike": 36700,
+          "callPut": "買權",
+          "oi": 2,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 36700,
+          "callPut": "賣權",
+          "oi": 58,
+          "close": 625
+        },
+        {
+          "month": "202701",
+          "strike": 36800,
+          "callPut": "買權",
+          "oi": 40,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 36800,
+          "callPut": "賣權",
+          "oi": 73,
+          "close": 695
+        },
+        {
+          "month": "202701",
+          "strike": 36900,
+          "callPut": "買權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 36900,
+          "callPut": "賣權",
+          "oi": 63,
+          "close": 670
+        },
+        {
+          "month": "202701",
+          "strike": 37000,
+          "callPut": "買權",
+          "oi": 110,
+          "close": 2500
+        },
+        {
+          "month": "202701",
+          "strike": 37000,
+          "callPut": "賣權",
+          "oi": 1045,
+          "close": 710
+        },
+        {
+          "month": "202701",
+          "strike": 37100,
+          "callPut": "買權",
+          "oi": 23,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 37100,
+          "callPut": "賣權",
+          "oi": 106,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 37200,
+          "callPut": "買權",
+          "oi": 18,
+          "close": 2670
+        },
+        {
+          "month": "202701",
+          "strike": 37200,
+          "callPut": "賣權",
+          "oi": 94,
+          "close": 790
+        },
+        {
+          "month": "202701",
+          "strike": 37300,
+          "callPut": "買權",
+          "oi": 29,
+          "close": 2200
+        },
+        {
+          "month": "202701",
+          "strike": 37300,
+          "callPut": "賣權",
+          "oi": 107,
+          "close": 755
+        },
+        {
+          "month": "202701",
+          "strike": 37400,
+          "callPut": "買權",
+          "oi": 21,
+          "close": 2260
+        },
+        {
+          "month": "202701",
+          "strike": 37400,
+          "callPut": "賣權",
+          "oi": 27,
+          "close": 860
+        },
+        {
+          "month": "202701",
+          "strike": 37500,
+          "callPut": "買權",
+          "oi": 45,
+          "close": 2440
+        },
+        {
+          "month": "202701",
+          "strike": 37500,
+          "callPut": "賣權",
+          "oi": 133,
+          "close": 845
+        },
+        {
+          "month": "202701",
+          "strike": 37600,
+          "callPut": "買權",
+          "oi": 57,
+          "close": 1880
+        },
+        {
+          "month": "202701",
+          "strike": 37600,
+          "callPut": "賣權",
+          "oi": 64,
+          "close": 840
+        },
+        {
+          "month": "202701",
+          "strike": 37700,
+          "callPut": "買權",
+          "oi": 50,
+          "close": 2120
+        },
+        {
+          "month": "202701",
+          "strike": 37700,
+          "callPut": "賣權",
+          "oi": 43,
+          "close": 935
+        },
+        {
+          "month": "202701",
+          "strike": 37800,
+          "callPut": "買權",
+          "oi": 26,
+          "close": 2160
+        },
+        {
+          "month": "202701",
+          "strike": 37800,
+          "callPut": "賣權",
+          "oi": 74,
+          "close": 915
+        },
+        {
+          "month": "202701",
+          "strike": 37900,
+          "callPut": "買權",
+          "oi": 12,
+          "close": 2130
+        },
+        {
+          "month": "202701",
+          "strike": 37900,
+          "callPut": "賣權",
+          "oi": 33,
+          "close": 950
+        },
+        {
+          "month": "202701",
+          "strike": 38000,
+          "callPut": "買權",
+          "oi": 706,
+          "close": 2080
+        },
+        {
+          "month": "202701",
+          "strike": 38000,
+          "callPut": "賣權",
+          "oi": 520,
+          "close": 960
+        },
+        {
+          "month": "202701",
+          "strike": 38100,
+          "callPut": "買權",
+          "oi": 915,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 38100,
+          "callPut": "賣權",
+          "oi": 63,
+          "close": 995
+        },
+        {
+          "month": "202701",
+          "strike": 38200,
+          "callPut": "買權",
+          "oi": 520,
+          "close": 1780
+        },
+        {
+          "month": "202701",
+          "strike": 38200,
+          "callPut": "賣權",
+          "oi": 74,
+          "close": 1020
+        },
+        {
+          "month": "202701",
+          "strike": 38300,
+          "callPut": "買權",
+          "oi": 124,
+          "close": 1860
+        },
+        {
+          "month": "202701",
+          "strike": 38300,
+          "callPut": "賣權",
+          "oi": 53,
+          "close": 1140
+        },
+        {
+          "month": "202701",
+          "strike": 38400,
+          "callPut": "買權",
+          "oi": 136,
+          "close": 1860
+        },
+        {
+          "month": "202701",
+          "strike": 38400,
+          "callPut": "賣權",
+          "oi": 22,
+          "close": 1120
+        },
+        {
+          "month": "202701",
+          "strike": 38500,
+          "callPut": "買權",
+          "oi": 126,
+          "close": 1750
+        },
+        {
+          "month": "202701",
+          "strike": 38500,
+          "callPut": "賣權",
+          "oi": 74,
+          "close": 1140
+        },
+        {
+          "month": "202701",
+          "strike": 38600,
+          "callPut": "買權",
+          "oi": 89,
+          "close": 1710
+        },
+        {
+          "month": "202701",
+          "strike": 38600,
+          "callPut": "賣權",
+          "oi": 34,
+          "close": 1190
+        },
+        {
+          "month": "202701",
+          "strike": 38700,
+          "callPut": "買權",
+          "oi": 111,
+          "close": 1640
+        },
+        {
+          "month": "202701",
+          "strike": 38700,
+          "callPut": "賣權",
+          "oi": 28,
+          "close": 1240
+        },
+        {
+          "month": "202701",
+          "strike": 38800,
+          "callPut": "買權",
+          "oi": 119,
+          "close": 1530
+        },
+        {
+          "month": "202701",
+          "strike": 38800,
+          "callPut": "賣權",
+          "oi": 36,
+          "close": 1260
+        },
+        {
+          "month": "202701",
+          "strike": 38900,
+          "callPut": "買權",
+          "oi": 54,
+          "close": 1350
+        },
+        {
+          "month": "202701",
+          "strike": 38900,
+          "callPut": "賣權",
+          "oi": 116,
+          "close": 1300
+        },
+        {
+          "month": "202701",
+          "strike": 39000,
+          "callPut": "買權",
+          "oi": 607,
+          "close": 1470
+        },
+        {
+          "month": "202701",
+          "strike": 39000,
+          "callPut": "賣權",
+          "oi": 462,
+          "close": 1360
+        },
+        {
+          "month": "202701",
+          "strike": 39100,
+          "callPut": "買權",
+          "oi": 34,
+          "close": 1240
+        },
+        {
+          "month": "202701",
+          "strike": 39100,
+          "callPut": "賣權",
+          "oi": 19,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 39200,
+          "callPut": "買權",
+          "oi": 130,
+          "close": 1370
+        },
+        {
+          "month": "202701",
+          "strike": 39200,
+          "callPut": "賣權",
+          "oi": 14,
+          "close": 1620
+        },
+        {
+          "month": "202701",
+          "strike": 39300,
+          "callPut": "買權",
+          "oi": 67,
+          "close": 1240
+        },
+        {
+          "month": "202701",
+          "strike": 39300,
+          "callPut": "賣權",
+          "oi": 22,
+          "close": 1450
+        },
+        {
+          "month": "202701",
+          "strike": 39400,
+          "callPut": "買權",
+          "oi": 46,
+          "close": 1150
+        },
+        {
+          "month": "202701",
+          "strike": 39400,
+          "callPut": "賣權",
+          "oi": 28,
+          "close": 1530
+        },
+        {
+          "month": "202701",
+          "strike": 39500,
+          "callPut": "買權",
+          "oi": 597,
+          "close": 1190
+        },
+        {
+          "month": "202701",
+          "strike": 39500,
+          "callPut": "賣權",
+          "oi": 310,
+          "close": 1620
+        },
+        {
+          "month": "202701",
+          "strike": 39600,
+          "callPut": "買權",
+          "oi": 58,
+          "close": 1170
+        },
+        {
+          "month": "202701",
+          "strike": 39600,
+          "callPut": "賣權",
+          "oi": 34,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 39700,
+          "callPut": "買權",
+          "oi": 31,
+          "close": 1090
+        },
+        {
+          "month": "202701",
+          "strike": 39700,
+          "callPut": "賣權",
+          "oi": 24,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 39800,
+          "callPut": "買權",
+          "oi": 83,
+          "close": 1060
+        },
+        {
+          "month": "202701",
+          "strike": 39800,
+          "callPut": "賣權",
+          "oi": 21,
+          "close": 1930
+        },
+        {
+          "month": "202701",
+          "strike": 39900,
+          "callPut": "買權",
+          "oi": 114,
+          "close": 1020
+        },
+        {
+          "month": "202701",
+          "strike": 39900,
+          "callPut": "賣權",
+          "oi": 12,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 40000,
+          "callPut": "買權",
+          "oi": 1205,
+          "close": 960
+        },
+        {
+          "month": "202701",
+          "strike": 40000,
+          "callPut": "賣權",
+          "oi": 625,
+          "close": 1900
+        },
+        {
+          "month": "202701",
+          "strike": 40100,
+          "callPut": "買權",
+          "oi": 136,
+          "close": 930
+        },
+        {
+          "month": "202701",
+          "strike": 40100,
+          "callPut": "賣權",
+          "oi": 13,
+          "close": 1850
+        },
+        {
+          "month": "202701",
+          "strike": 40200,
+          "callPut": "買權",
+          "oi": 188,
+          "close": 875
+        },
+        {
+          "month": "202701",
+          "strike": 40200,
+          "callPut": "賣權",
+          "oi": 13,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 40300,
+          "callPut": "買權",
+          "oi": 201,
+          "close": 855
+        },
+        {
+          "month": "202701",
+          "strike": 40300,
+          "callPut": "賣權",
+          "oi": 15,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 40400,
+          "callPut": "買權",
+          "oi": 74,
+          "close": 820
+        },
+        {
+          "month": "202701",
+          "strike": 40400,
+          "callPut": "賣權",
+          "oi": 18,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 40500,
+          "callPut": "買權",
+          "oi": 179,
+          "close": 780
+        },
+        {
+          "month": "202701",
+          "strike": 40500,
+          "callPut": "賣權",
+          "oi": 23,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 40600,
+          "callPut": "買權",
+          "oi": 58,
+          "close": 750
+        },
+        {
+          "month": "202701",
+          "strike": 40600,
+          "callPut": "賣權",
+          "oi": 15,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 40700,
+          "callPut": "買權",
+          "oi": 39,
+          "close": 630
+        },
+        {
+          "month": "202701",
+          "strike": 40700,
+          "callPut": "賣權",
+          "oi": 28,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 40800,
+          "callPut": "買權",
+          "oi": 67,
+          "close": 665
+        },
+        {
+          "month": "202701",
+          "strike": 40800,
+          "callPut": "賣權",
+          "oi": 36,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 40900,
+          "callPut": "買權",
+          "oi": 131,
+          "close": 650
+        },
+        {
+          "month": "202701",
+          "strike": 40900,
+          "callPut": "賣權",
+          "oi": 12,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 41000,
+          "callPut": "買權",
+          "oi": 710,
+          "close": 600
+        },
+        {
+          "month": "202701",
+          "strike": 41000,
+          "callPut": "賣權",
+          "oi": 106,
+          "close": 2500
+        },
+        {
+          "month": "202701",
+          "strike": 41100,
+          "callPut": "買權",
+          "oi": 62,
+          "close": 530
+        },
+        {
+          "month": "202701",
+          "strike": 41100,
+          "callPut": "賣權",
+          "oi": 8,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 41200,
+          "callPut": "買權",
+          "oi": 21,
+          "close": 550
+        },
+        {
+          "month": "202701",
+          "strike": 41200,
+          "callPut": "賣權",
+          "oi": 16,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 41300,
+          "callPut": "買權",
+          "oi": 129,
+          "close": 480
+        },
+        {
+          "month": "202701",
+          "strike": 41300,
+          "callPut": "賣權",
+          "oi": 75,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 41400,
+          "callPut": "買權",
+          "oi": 32,
+          "close": 480
+        },
+        {
+          "month": "202701",
+          "strike": 41400,
+          "callPut": "賣權",
+          "oi": 12,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 41500,
+          "callPut": "買權",
+          "oi": 117,
+          "close": 465
+        },
+        {
+          "month": "202701",
+          "strike": 41500,
+          "callPut": "賣權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 41600,
+          "callPut": "買權",
+          "oi": 90,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 41600,
+          "callPut": "賣權",
+          "oi": 6,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 41700,
+          "callPut": "買權",
+          "oi": 20,
+          "close": 382
+        },
+        {
+          "month": "202701",
+          "strike": 41700,
+          "callPut": "賣權",
+          "oi": 2,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 41800,
+          "callPut": "買權",
+          "oi": 32,
+          "close": 360
+        },
+        {
+          "month": "202701",
+          "strike": 41800,
+          "callPut": "賣權",
+          "oi": 3,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 41900,
+          "callPut": "買權",
+          "oi": 36,
+          "close": 360
+        },
+        {
+          "month": "202701",
+          "strike": 41900,
+          "callPut": "賣權",
+          "oi": 90,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 42000,
+          "callPut": "買權",
+          "oi": 1697,
+          "close": 357
+        },
+        {
+          "month": "202701",
+          "strike": 42000,
+          "callPut": "賣權",
+          "oi": 166,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 42100,
+          "callPut": "買權",
+          "oi": 104,
+          "close": 332
+        },
+        {
+          "month": "202701",
+          "strike": 42200,
+          "callPut": "買權",
+          "oi": 60,
+          "close": 328
+        },
+        {
+          "month": "202701",
+          "strike": 42200,
+          "callPut": "賣權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 42300,
+          "callPut": "買權",
+          "oi": 54,
+          "close": 266
+        },
+        {
+          "month": "202701",
+          "strike": 42300,
+          "callPut": "賣權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 42400,
+          "callPut": "買權",
+          "oi": 36,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 42400,
+          "callPut": "賣權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 42500,
+          "callPut": "買權",
+          "oi": 253,
+          "close": 262
+        },
+        {
+          "month": "202701",
+          "strike": 42500,
+          "callPut": "賣權",
+          "oi": 12,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 42600,
+          "callPut": "買權",
+          "oi": 61,
+          "close": 242
+        },
+        {
+          "month": "202701",
+          "strike": 42700,
+          "callPut": "買權",
+          "oi": 36,
+          "close": 221
+        },
+        {
+          "month": "202701",
+          "strike": 42700,
+          "callPut": "賣權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 42800,
+          "callPut": "買權",
+          "oi": 10,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 42900,
+          "callPut": "買權",
+          "oi": 31,
+          "close": 202
+        },
+        {
+          "month": "202701",
+          "strike": 42900,
+          "callPut": "賣權",
+          "oi": 14,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 43000,
+          "callPut": "買權",
+          "oi": 1060,
+          "close": 203
+        },
+        {
+          "month": "202701",
+          "strike": 43000,
+          "callPut": "賣權",
+          "oi": 207,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 43100,
+          "callPut": "買權",
+          "oi": 78,
+          "close": 153
+        },
+        {
+          "month": "202701",
+          "strike": 43100,
+          "callPut": "賣權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 43200,
+          "callPut": "買權",
+          "oi": 72,
+          "close": 149
+        },
+        {
+          "month": "202701",
+          "strike": 43200,
+          "callPut": "賣權",
+          "oi": 6,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 43300,
+          "callPut": "買權",
+          "oi": 61,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 43400,
+          "callPut": "買權",
+          "oi": 65,
+          "close": 159
+        },
+        {
+          "month": "202701",
+          "strike": 43500,
+          "callPut": "買權",
+          "oi": 168,
+          "close": 150
+        },
+        {
+          "month": "202701",
+          "strike": 43600,
+          "callPut": "買權",
+          "oi": 87,
+          "close": 147
+        },
+        {
+          "month": "202701",
+          "strike": 43600,
+          "callPut": "賣權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 43700,
+          "callPut": "買權",
+          "oi": 59,
+          "close": 135
+        },
+        {
+          "month": "202701",
+          "strike": 43800,
+          "callPut": "買權",
+          "oi": 83,
+          "close": 123
+        },
+        {
+          "month": "202701",
+          "strike": 43900,
+          "callPut": "買權",
+          "oi": 80,
+          "close": 110
+        },
+        {
+          "month": "202701",
+          "strike": 44000,
+          "callPut": "買權",
+          "oi": 1067,
+          "close": 112
+        },
+        {
+          "month": "202701",
+          "strike": 44000,
+          "callPut": "賣權",
+          "oi": 63,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 44100,
+          "callPut": "買權",
+          "oi": 29,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 44200,
+          "callPut": "買權",
+          "oi": 21,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 44300,
+          "callPut": "買權",
+          "oi": 31,
+          "close": 95
+        },
+        {
+          "month": "202701",
+          "strike": 44400,
+          "callPut": "買權",
+          "oi": 37,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 44500,
+          "callPut": "買權",
+          "oi": 156,
+          "close": 86
+        },
+        {
+          "month": "202701",
+          "strike": 44600,
+          "callPut": "買權",
+          "oi": 43,
+          "close": 78
+        },
+        {
+          "month": "202701",
+          "strike": 44700,
+          "callPut": "買權",
+          "oi": 80,
+          "close": 75
+        },
+        {
+          "month": "202701",
+          "strike": 44800,
+          "callPut": "買權",
+          "oi": 88,
+          "close": 78
+        },
+        {
+          "month": "202701",
+          "strike": 44900,
+          "callPut": "買權",
+          "oi": 134,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 45000,
+          "callPut": "買權",
+          "oi": 658,
+          "close": 66
+        },
+        {
+          "month": "202701",
+          "strike": 45000,
+          "callPut": "賣權",
+          "oi": 25,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 45100,
+          "callPut": "買權",
+          "oi": 125,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 45100,
+          "callPut": "賣權",
+          "oi": 40,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 45200,
+          "callPut": "買權",
+          "oi": 122,
+          "close": 60
+        },
+        {
+          "month": "202701",
+          "strike": 45200,
+          "callPut": "賣權",
+          "oi": 24,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 45300,
+          "callPut": "買權",
+          "oi": 33,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 45400,
+          "callPut": "買權",
+          "oi": 35,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 45500,
+          "callPut": "買權",
+          "oi": 197,
+          "close": 45.5
+        },
+        {
+          "month": "202701",
+          "strike": 45600,
+          "callPut": "買權",
+          "oi": 25,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 45700,
+          "callPut": "買權",
+          "oi": 16,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 45800,
+          "callPut": "買權",
+          "oi": 51,
+          "close": 43
+        },
+        {
+          "month": "202701",
+          "strike": 45800,
+          "callPut": "賣權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 45900,
+          "callPut": "買權",
+          "oi": 23,
+          "close": 38.5
+        },
+        {
+          "month": "202701",
+          "strike": 46000,
+          "callPut": "買權",
+          "oi": 810,
+          "close": 39.5
+        },
+        {
+          "month": "202701",
+          "strike": 46000,
+          "callPut": "賣權",
+          "oi": 2,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 46100,
+          "callPut": "買權",
+          "oi": 49,
+          "close": 35.5
+        },
+        {
+          "month": "202701",
+          "strike": 46100,
+          "callPut": "賣權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 46200,
+          "callPut": "買權",
+          "oi": 25,
+          "close": 36
+        },
+        {
+          "month": "202701",
+          "strike": 46200,
+          "callPut": "賣權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 46300,
+          "callPut": "買權",
+          "oi": 47,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 46400,
+          "callPut": "買權",
+          "oi": 15,
+          "close": 34
+        },
+        {
+          "month": "202701",
+          "strike": 46500,
+          "callPut": "買權",
+          "oi": 112,
+          "close": 30
+        },
+        {
+          "month": "202701",
+          "strike": 46600,
+          "callPut": "買權",
+          "oi": 17,
+          "close": 29
+        },
+        {
+          "month": "202701",
+          "strike": 46700,
+          "callPut": "買權",
+          "oi": 35,
+          "close": 30
+        },
+        {
+          "month": "202701",
+          "strike": 46800,
+          "callPut": "買權",
+          "oi": 32,
+          "close": 27.5
+        },
+        {
+          "month": "202701",
+          "strike": 46900,
+          "callPut": "買權",
+          "oi": 16,
+          "close": 25
+        },
+        {
+          "month": "202701",
+          "strike": 47000,
+          "callPut": "買權",
+          "oi": 276,
+          "close": 26.5
+        },
+        {
+          "month": "202701",
+          "strike": 47000,
+          "callPut": "賣權",
+          "oi": 2,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 47100,
+          "callPut": "買權",
+          "oi": 17,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 47200,
+          "callPut": "買權",
+          "oi": 4,
+          "close": 23
+        },
+        {
+          "month": "202701",
+          "strike": 47300,
+          "callPut": "買權",
+          "oi": 19,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 47400,
+          "callPut": "買權",
+          "oi": 20,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 47500,
+          "callPut": "買權",
+          "oi": 37,
+          "close": 20
+        },
+        {
+          "month": "202701",
+          "strike": 47600,
+          "callPut": "買權",
+          "oi": 29,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 47700,
+          "callPut": "買權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 47800,
+          "callPut": "買權",
+          "oi": 33,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 47900,
+          "callPut": "買權",
+          "oi": 4,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 48000,
+          "callPut": "買權",
+          "oi": 200,
+          "close": 18
+        },
+        {
+          "month": "202701",
+          "strike": 48100,
+          "callPut": "買權",
+          "oi": 17,
+          "close": 19.5
+        },
+        {
+          "month": "202701",
+          "strike": 48200,
+          "callPut": "買權",
+          "oi": 17,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 48300,
+          "callPut": "買權",
+          "oi": 8,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 48400,
+          "callPut": "買權",
+          "oi": 38,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 48400,
+          "callPut": "賣權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 48500,
+          "callPut": "買權",
+          "oi": 20,
+          "close": 16.5
+        },
+        {
+          "month": "202701",
+          "strike": 48600,
+          "callPut": "買權",
+          "oi": 17,
+          "close": 14.5
+        },
+        {
+          "month": "202701",
+          "strike": 48600,
+          "callPut": "賣權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 48700,
+          "callPut": "買權",
+          "oi": 6,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 48800,
+          "callPut": "買權",
+          "oi": 19,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 49000,
+          "callPut": "買權",
+          "oi": 272,
+          "close": 14.5
+        },
+        {
+          "month": "202701",
+          "strike": 49000,
+          "callPut": "賣權",
+          "oi": 10,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 49100,
+          "callPut": "買權",
+          "oi": 9,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 49200,
+          "callPut": "買權",
+          "oi": 11,
+          "close": 15
+        },
+        {
+          "month": "202701",
+          "strike": 49300,
+          "callPut": "買權",
+          "oi": 25,
+          "close": 15
+        },
+        {
+          "month": "202701",
+          "strike": 49400,
+          "callPut": "買權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 49500,
+          "callPut": "買權",
+          "oi": 33,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 49600,
+          "callPut": "買權",
+          "oi": 15,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 49600,
+          "callPut": "賣權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 49700,
+          "callPut": "買權",
+          "oi": 2,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 49800,
+          "callPut": "買權",
+          "oi": 17,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 49800,
+          "callPut": "賣權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 49900,
+          "callPut": "買權",
+          "oi": 40,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 50000,
+          "callPut": "買權",
+          "oi": 998,
+          "close": 11.5
+        },
+        {
+          "month": "202701",
+          "strike": 50100,
+          "callPut": "買權",
+          "oi": 8,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 50200,
+          "callPut": "買權",
+          "oi": 15,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 50300,
+          "callPut": "買權",
+          "oi": 6,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 50400,
+          "callPut": "買權",
+          "oi": 14,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 50500,
+          "callPut": "買權",
+          "oi": 43,
+          "close": 10
+        },
+        {
+          "month": "202701",
+          "strike": 50500,
+          "callPut": "賣權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 50600,
+          "callPut": "買權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 50700,
+          "callPut": "買權",
+          "oi": 9,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 50800,
+          "callPut": "買權",
+          "oi": 18,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 50900,
+          "callPut": "買權",
+          "oi": 18,
+          "close": 10
+        },
+        {
+          "month": "202701",
+          "strike": 51000,
+          "callPut": "買權",
+          "oi": 99,
+          "close": 10
+        },
+        {
+          "month": "202701",
+          "strike": 51000,
+          "callPut": "賣權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 51100,
+          "callPut": "買權",
+          "oi": 8,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 51200,
+          "callPut": "買權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 51300,
+          "callPut": "買權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 51400,
+          "callPut": "買權",
+          "oi": 3,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 51500,
+          "callPut": "買權",
+          "oi": 9,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 51600,
+          "callPut": "買權",
+          "oi": 3,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 51700,
+          "callPut": "買權",
+          "oi": 3,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 51800,
+          "callPut": "買權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 51900,
+          "callPut": "買權",
+          "oi": 3,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 52000,
+          "callPut": "買權",
+          "oi": 94,
+          "close": 9
+        },
+        {
+          "month": "202701",
+          "strike": 52100,
+          "callPut": "買權",
+          "oi": 4,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 52200,
+          "callPut": "買權",
+          "oi": 7,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 52300,
+          "callPut": "買權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 52500,
+          "callPut": "買權",
+          "oi": 7,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 52700,
+          "callPut": "買權",
+          "oi": 1,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 52800,
+          "callPut": "買權",
+          "oi": 6,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 53000,
+          "callPut": "買權",
+          "oi": 20,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 53100,
+          "callPut": "買權",
+          "oi": 2,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 53200,
+          "callPut": "買權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 53500,
+          "callPut": "買權",
+          "oi": 8,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 53600,
+          "callPut": "買權",
+          "oi": 5,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 53700,
+          "callPut": "買權",
+          "oi": 107,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 53800,
+          "callPut": "買權",
+          "oi": 20,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 53900,
+          "callPut": "買權",
+          "oi": 19,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 54000,
+          "callPut": "買權",
+          "oi": 63,
+          "close": null
+        },
+        {
+          "month": "202701",
+          "strike": 54100,
+          "callPut": "買權",
+          "oi": 444,
+          "close": 6.5
         }
       ]
     }
