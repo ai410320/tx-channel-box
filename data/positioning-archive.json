@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-30T02:45:56.239Z",
+  "updatedAt": "2026-12-30T15:36:56.949Z",
   "days": [
     {
       "date": "2026-12-24",
@@ -12754,21 +12754,6 @@
   ],
   "night": [
     {
-      "date": "2026-07-06",
-      "nightEvening": "2026-07-03",
-      "nightForeignTx": 487,
-      "nightForeignMtx": 1103,
-      "nightForeignTmf": 640,
-      "nightTrustEq": 0,
-      "nightDealerEq": -12,
-      "nightForeignCall": -87,
-      "nightForeignPut": 65,
-      "nightClose": 47116,
-      "prevDayClose": 46966,
-      "dayForeignEq": -73,
-      "dayClose": 46886
-    },
-    {
       "date": "2026-07-07",
       "nightEvening": "2026-07-06",
       "nightForeignTx": 130,
@@ -14552,8 +14537,23 @@
       "prevDayClose": 37980,
       "dayForeignEq": -2248,
       "dayClose": 39062
+    },
+    {
+      "date": "2026-12-30",
+      "nightEvening": "2026-12-29",
+      "nightForeignTx": 131,
+      "nightForeignMtx": 724,
+      "nightForeignTmf": -5290,
+      "nightTrustEq": 0,
+      "nightDealerEq": -88,
+      "nightForeignCall": -357,
+      "nightForeignPut": 105,
+      "nightClose": 38709,
+      "prevDayClose": 39062,
+      "dayForeignEq": -3020,
+      "dayClose": 39205
     }
   ],
-  "nightAsOf": "2026-12-29",
+  "nightAsOf": "2026-12-30",
   "nightNote": "night rows 120"
 }
