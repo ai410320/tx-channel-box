@@ -393,12 +393,11 @@ function drawDeductOverlay(
         ctx.fillRect(Math.min(nx1, nx2), Math.min(nyHigh, nyLow), Math.max(2, Math.abs(nx2 - nx1)), Math.max(2, Math.abs(nyLow - nyHigh)));
       }
     }
-    ctx.fillStyle = zone.length === 60 ? "#b9e7ff" : "#f6d48a";
-    ctx.font = width < 520 ? "10px sans-serif" : "11px sans-serif";
-    const text = width < 520
-      ? `${zone.length}日扣抵 ${formatPoints(zone.low)}–${formatPoints(zone.high)}`
-      : zone.label;
-    ctx.fillText(text, left + 4, Math.max(12, top - 4));
+    if (width >= 520) {
+      ctx.fillStyle = zone.length === 60 ? "#b9e7ff" : "#f6d48a";
+      ctx.font = "11px sans-serif";
+      ctx.fillText(zone.label, left + 4, Math.max(12, top - 4));
+    }
   }
   for (const length of [20, 60] as const) {
     const mark = nextDeduct(closed, length);
@@ -417,8 +416,10 @@ function drawDeductOverlay(
     ctx.lineTo(x - 5, y);
     ctx.closePath();
     ctx.fill();
-    ctx.font = "10px sans-serif";
-    ctx.fillText(formatPoints(mark.close), x + 7, y - 8);
+    if (width >= 520) {
+      ctx.font = "10px sans-serif";
+      ctx.fillText(formatPoints(mark.close), x + 7, y - 8);
+    }
   }
   if (close != null && zoneLeft < width) {
     const y = yOf(close);
@@ -433,7 +434,7 @@ function drawDeductOverlay(
       ctx.setLineDash([]);
       ctx.fillStyle = "#e7eef4";
       ctx.font = "11px sans-serif";
-      ctx.fillText(`收盤 ${formatPoints(close)}`, Math.max(8, width - 92), y - 4);
+      ctx.fillText(`收盤 ${formatPoints(close)}`, 8, y - 4);
     }
   }
 }
