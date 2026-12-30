@@ -213,12 +213,13 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
           const y = yOf(line.price);
           if (y == null) continue;
           ctx.strokeStyle = line.color;
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([]);
+          ctx.lineWidth = 1;
+          ctx.setLineDash([5, 4]);
           ctx.beginPath();
           ctx.moveTo(0, y);
           ctx.lineTo(plotWidth, y);
           ctx.stroke();
+          ctx.setLineDash([]);
           tags.push({
             y,
             text: `${line.label} ${formatPoints(line.price)}`,
@@ -232,12 +233,13 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
         const y = yOf(line.price);
         if (y == null) continue;
         ctx.strokeStyle = line.color;
-        ctx.lineWidth = line.width;
-        ctx.setLineDash([]);
+        ctx.lineWidth = 1;
+        ctx.setLineDash([5, 4]);
         ctx.beginPath();
         ctx.moveTo(0, y);
         ctx.lineTo(plotWidth, y);
         ctx.stroke();
+        ctx.setLineDash([]);
         tags.push({
           y,
           text: `${line.label} ${formatPoints(line.price)}`,
@@ -566,8 +568,8 @@ function closeLines(
   payload: MarketPayload | null,
   bars: Bar[],
   range: SessionRange | null,
-): { price: number; label: string; shortLabel: string; color: string; width: number }[] {
-  const lines: { price: number; label: string; shortLabel: string; color: string; width: number }[] = [];
+): { price: number; label: string; shortLabel: string; color: string }[] {
+  const lines: { price: number; label: string; shortLabel: string; color: string }[] = [];
   const shortOf = (label: string) => {
     if (label.includes("現價")) return "現價";
     if (label.includes("日K收盤") || label.includes("收盤")) return "收盤";
@@ -575,25 +577,24 @@ function closeLines(
     if (label.includes("夜盤收")) return "夜收";
     return "前收";
   };
-  const add = (price: number | null | undefined, label: string, color: string, width: number) => {
+  const add = (price: number | null | undefined, label: string, color: string) => {
     if (price == null) return;
     const same = lines.find((line) => Math.round(line.price) === Math.round(price));
     if (same) {
       if (!same.label.includes(label)) same.label = `${same.label}／${label}`;
       same.shortLabel = shortOf(same.label);
-      same.width = Math.max(same.width, width);
       return;
     }
-    lines.push({ price, label, shortLabel: shortOf(label), color, width });
+    lines.push({ price, label, shortLabel: shortOf(label), color });
   };
-  add(range?.dayClose, "日盤收", CHART.dayLevel, 2);
-  add(range?.nightClose, "夜盤收", CHART.night, 2);
-  add(payload?.gap?.prevDayClose ?? previousClose(bars), "前收", CHART.text, 1.5);
+  add(range?.dayClose, "日盤收", CHART.dayLevel);
+  add(range?.nightClose, "夜盤收", CHART.night);
+  add(payload?.gap?.prevDayClose ?? previousClose(bars), "前收", CHART.text);
   const last = bars.at(-1)?.close;
-  add(last, payload?.live ? "現價" : "收盤", "#F4F7FA", 2);
+  add(last, payload?.live ? "現價" : "收盤", "#F4F7FA");
   if (payload?.timeframe === "1d") {
     const closed = closedDailyBars(bars, Math.floor(Date.now() / 1000)).at(-1)?.close;
-    add(closed, "日K收盤", "#F4F7FA", 2);
+    add(closed, "日K收盤", "#F4F7FA");
   }
   return lines;
 }

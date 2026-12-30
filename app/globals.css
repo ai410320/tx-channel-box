@@ -97,6 +97,7 @@ button { cursor: pointer; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 12px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .sw { display: inline-block; width: 22px; height: 0; margin-right: 6px; vertical-align: middle; border-top: 3px solid currentColor; }
 .sw-solid { border-top-style: solid; }
+.sw-dash { border-top-width: 1px; border-top-style: dashed; }
 
 .params { display: grid; gap: 8px; }
 .params label { display: grid; grid-template-columns: 1fr 72px; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }

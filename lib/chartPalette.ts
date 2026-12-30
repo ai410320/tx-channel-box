@@ -1,4 +1,4 @@
-/** Okabe-Ito colors. Lines stay solid and differ by color, width, and labels. */
+/** Okabe-Ito colors. Rails, averages, and boxes stay solid. Horizontal price lines are thin dashes. */
 export const CHART = {
   ma60: "#E69F00",
   ma20: "#0072B2",
