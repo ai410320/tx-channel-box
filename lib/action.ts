@@ -1,5 +1,6 @@
 import { analyze, channelBounds } from "./analysis";
 import { DEFAULT_PARAMS } from "./defaults";
+import { deductBlockNote, downRegimeReleaseClose, maDeductNeedClose } from "./maZones";
 import { addDays, taipeiParts, taipeiUnix } from "./time";
 import type { AnalysisResult, Bar, BoxZone, ChannelLine } from "./types";
 
@@ -33,6 +34,9 @@ export interface ActionDeduct {
   ma60Bullish: boolean;
   ma20Deducts: number[];
   ma60Deducts: number[];
+  ma60NeedClose: number | null;
+  downReleaseClose: number | null;
+  blockNote: string | null;
 }
 
 export interface ActionContext {
@@ -358,6 +362,13 @@ export function decideAction(input: {
   const ma60Deducts = maDeducts(daily.bars, 60);
   const ma20Bullish = maDeductBullish(daily.bars, 20);
   const ma60Bullish = maDeductBullish(daily.bars, 60);
+  const ma60NeedClose = maDeductNeedClose(daily.bars, 60);
+  const downChannel = dailyChannel?.direction === "down"
+    ? dailyChannel
+    : daily.analysis.channels.find((channel) => channel.direction === "down") ?? null;
+  const downReleaseClose = downChannel
+    ? downRegimeReleaseClose(channelBounds(downChannel, daily.bars.length - 1).upper, dailyAtr, DEFAULT_PARAMS.breakM)
+    : null;
   const downFull = ma20Bullish && input.optionsBias != null && input.optionsBias >= 0 && !input.settlementWeek;
   const reduce = regime === "down" ? !downFull : input.settlementWeek || biasNegative;
   let size: MarketAction["size"] = reduce ? "half" : "full";
@@ -469,7 +480,15 @@ export function decideAction(input: {
         chipConfirmed: Boolean(chip?.available && chip.chipConfirmed),
         date: chip?.date ?? null,
       },
-      deduct: { ma20Bullish, ma60Bullish, ma20Deducts, ma60Deducts },
+      deduct: {
+        ma20Bullish,
+        ma60Bullish,
+        ma20Deducts,
+        ma60Deducts,
+        ma60NeedClose: round(ma60NeedClose),
+        downReleaseClose: round(downReleaseClose),
+        blockNote: regime === "down" && !ma60Bullish ? deductBlockNote(ma60NeedClose, downReleaseClose) : null,
+      },
     },
     stale: input.stale ?? Boolean(input.staleWarning),
     staleWarning: input.staleWarning,

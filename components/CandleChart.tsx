@@ -6,6 +6,7 @@ import {
   ColorType,
   CrosshairMode,
   HistogramSeries,
+  LineSeries,
   createChart,
   type IChartApi,
   type ISeriesApi,
@@ -14,6 +15,7 @@ import {
 } from "lightweight-charts";
 import { channelBounds, railPrice } from "@/lib/analysis";
 import { chartTimeUnix, formatAxisTick, formatBarCrosshair } from "@/lib/barTime";
+import { closedDailyBars, deductZone, formatPoints, movingAverage, type DeductZone } from "@/lib/maZones";
 import type { AnalysisResult, Bar, ChannelLine, MarketPayload, Timeframe } from "@/lib/types";
 
 interface Props {
@@ -22,19 +24,26 @@ interface Props {
   payload: MarketPayload | null;
   showNight: boolean;
   timeframe: Timeframe;
+  showMa60Deduct?: boolean;
+  showMa20Deduct?: boolean;
 }
 
-export function CandleChart({ bars, analysis, payload, showNight, timeframe }: Props) {
+export function CandleChart({ bars, analysis, payload, showNight, timeframe, showMa60Deduct = true, showMa20Deduct = true }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volumeRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const ma20Ref = useRef<ISeriesApi<"Line"> | null>(null);
+  const ma60Ref = useRef<ISeriesApi<"Line"> | null>(null);
   const barsRef = useRef(bars);
   const analysisRef = useRef(analysis);
   const payloadRef = useRef(payload);
   const showNightRef = useRef(showNight);
   const timeframeRef = useRef(timeframe);
+  const showMa60Ref = useRef(showMa60Deduct);
+  const showMa20Ref = useRef(showMa20Deduct);
+  const scaleRef = useRef<{ low: number; high: number } | null>(null);
   const shownBarsRef = useRef<Bar[]>([]);
   const shownKeyRef = useRef("");
   const drawRef = useRef<() => void>(() => {});
@@ -45,6 +54,8 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe }: P
   payloadRef.current = payload;
   showNightRef.current = showNight;
   timeframeRef.current = timeframe;
+  showMa60Ref.current = showMa60Deduct;
+  showMa20Ref.current = showMa20Deduct;
 
   useEffect(() => {
     if (!host.current) return;
@@ -87,9 +98,27 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe }: P
       priceScaleId: "vol",
     });
     chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
+    candles.applyOptions({
+      autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
+        const base = original();
+        const extra = scaleRef.current;
+        if (!base || !extra) return base;
+        return {
+          ...base,
+          priceRange: {
+            minValue: Math.min(base.priceRange.minValue, extra.low),
+            maxValue: Math.max(base.priceRange.maxValue, extra.high),
+          },
+        };
+      },
+    });
+    const ma20 = chart.addSeries(LineSeries, { color: "#e0b15a", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    const ma60 = chart.addSeries(LineSeries, { color: "#7eb6ff", lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
     chartRef.current = chart;
     candleRef.current = candles;
     volumeRef.current = volume;
+    ma20Ref.current = ma20;
+    ma60Ref.current = ma60;
 
     const onMove = () => drawRef.current();
     chart.timeScale().subscribeVisibleLogicalRangeChange(onMove);
@@ -169,6 +198,10 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe }: P
         }
       }
 
+      if (timeframeRef.current === "1d") {
+        drawDeductOverlay(ctx, ch, series, currentBars, rect.width, showMa60Ref.current, showMa20Ref.current);
+      }
+
       for (const hint of currentAnalysis.hints) {
         const x = xOf(hint.index);
         const y = yOf(hint.price);
@@ -188,6 +221,8 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe }: P
       chartRef.current = null;
       candleRef.current = null;
       volumeRef.current = null;
+      ma20Ref.current = null;
+      ma60Ref.current = null;
       shownBarsRef.current = [];
       shownKeyRef.current = "";
     };
@@ -220,9 +255,11 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe }: P
         color: b.close >= b.open ? "rgba(226,91,91,0.45)" : "rgba(61,190,140,0.45)",
       })),
     );
+    paintMovingAverages(bars, frame, ma20Ref.current, ma60Ref.current, scaleRef, showMa60Deduct, showMa20Deduct);
 
     if (!sameView || !previousRange) {
-      chart.timeScale().fitContent();
+      if (frame === "1d") focusDailyDeducts(chart, bars);
+      else chart.timeScale().fitContent();
     } else {
       const restored = restoreRange(previousBars, bars, previousRange, timeframe);
       if (restored) chart.timeScale().setVisibleLogicalRange(restored);
@@ -231,7 +268,7 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe }: P
     shownBarsRef.current = bars;
     shownKeyRef.current = viewKey;
     drawRef.current();
-  }, [bars, analysis, payload, showNight, timeframe]);
+  }, [bars, analysis, payload, showNight, timeframe, showMa60Deduct, showMa20Deduct]);
 
   return (
     <div className="chart-wrap">
@@ -240,6 +277,146 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe }: P
       <canvas className="overlay" ref={canvas} />
     </div>
   );
+}
+
+function paintMovingAverages(
+  bars: Bar[],
+  timeframe: Timeframe,
+  ma20: ISeriesApi<"Line"> | null,
+  ma60: ISeriesApi<"Line"> | null,
+  scaleRef: { current: { low: number; high: number } | null },
+  showMa60: boolean,
+  showMa20: boolean,
+) {
+  if (timeframe !== "1d") {
+    ma20?.setData([]);
+    ma60?.setData([]);
+    scaleRef.current = null;
+    return;
+  }
+  const closed = closedDailyBars(bars, Math.floor(Date.now() / 1000));
+  const line = (length: number) => {
+    const values = movingAverage(closed, length);
+    return closed.flatMap((bar, index) => {
+      const value = values[index];
+      return value == null ? [] : [{ time: chartTimeUnix(bar, "1d") as UTCTimestamp, value }];
+    });
+  };
+  ma20?.setData(line(20));
+  ma60?.setData(line(60));
+  const zones = [
+    showMa60 ? deductZone(closed, 60) : null,
+    showMa20 ? deductZone(closed, 20) : null,
+  ].filter((zone): zone is DeductZone => zone != null);
+  if (!zones.length) {
+    scaleRef.current = null;
+    return;
+  }
+  scaleRef.current = {
+    low: Math.min(...zones.map((zone) => zone.low), closed.at(-1)?.close ?? Infinity),
+    high: Math.max(...zones.map((zone) => zone.high), closed.at(-1)?.close ?? -Infinity),
+  };
+}
+
+function focusDailyDeducts(chart: IChartApi, bars: Bar[]) {
+  const closed = closedDailyBars(bars, Math.floor(Date.now() / 1000));
+  if (closed.length < 60) {
+    chart.timeScale().fitContent();
+    return;
+  }
+  const start = closed[Math.max(0, closed.length - 68)];
+  const startIndex = bars.findIndex((bar) => bar.tradeDate === start.tradeDate && bar.time === start.time);
+  if (startIndex < 0) {
+    chart.timeScale().fitContent();
+    return;
+  }
+  chart.timeScale().setVisibleLogicalRange({ from: startIndex - 1, to: bars.length + 2 });
+}
+
+function drawDeductOverlay(
+  ctx: CanvasRenderingContext2D,
+  chart: IChartApi,
+  series: ISeriesApi<"Candlestick">,
+  bars: Bar[],
+  width: number,
+  showMa60: boolean,
+  showMa20: boolean,
+) {
+  const closed = closedDailyBars(bars, Math.floor(Date.now() / 1000));
+  const zones = [
+    showMa60 ? deductZone(closed, 60) : null,
+    showMa20 ? deductZone(closed, 20) : null,
+  ].filter((zone): zone is DeductZone => zone != null);
+  if (!zones.length) return;
+  const indexOf = (closedIndex: number) => {
+    const bar = closed[closedIndex];
+    if (!bar) return null;
+    const found = bars.findIndex((item) => item.time === bar.time && item.tradeDate === bar.tradeDate);
+    return found < 0 ? null : found;
+  };
+  const xOf = (index: number) => chart.timeScale().logicalToCoordinate(index as never);
+  const yOf = (price: number) => series.priceToCoordinate(price);
+  const close = closed.at(-1)?.close;
+  let zoneLeft = width;
+  for (const zone of zones) {
+    const i1 = indexOf(zone.from);
+    const i2 = indexOf(zone.to);
+    const n1 = indexOf(zone.nextFrom);
+    const n2 = indexOf(zone.nextTo);
+    if (i1 == null || i2 == null) continue;
+    const x1 = xOf(i1);
+    const x2 = xOf(i2);
+    const yHigh = yOf(zone.high);
+    const yLow = yOf(zone.low);
+    if (x1 == null || x2 == null || yHigh == null || yLow == null) continue;
+    const left = Math.min(x1, x2);
+    const right = Math.max(x1, x2);
+    zoneLeft = Math.min(zoneLeft, left);
+    const top = Math.min(yHigh, yLow);
+    const height = Math.max(2, Math.abs(yLow - yHigh));
+    const fill = zone.length === 60 ? "rgba(126,182,255,0.12)" : "rgba(224,177,90,0.12)";
+    const stroke = zone.length === 60 ? "rgba(126,182,255,0.75)" : "rgba(224,177,90,0.8)";
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1;
+    ctx.fillRect(left, top, Math.max(2, right - left), height);
+    ctx.strokeRect(left, top, Math.max(2, right - left), height);
+    if (n1 != null && n2 != null) {
+      const nx1 = xOf(n1);
+      const nx2 = xOf(n2);
+      const nextBars = closed.slice(zone.nextFrom, zone.nextTo + 1);
+      const nextHigh = Math.max(...nextBars.map((bar) => bar.close));
+      const nextLow = Math.min(...nextBars.map((bar) => bar.close));
+      const nyHigh = yOf(nextHigh);
+      const nyLow = yOf(nextLow);
+      if (nx1 != null && nx2 != null && nyHigh != null && nyLow != null) {
+        ctx.fillStyle = zone.length === 60 ? "rgba(126,182,255,0.32)" : "rgba(224,177,90,0.34)";
+        ctx.fillRect(Math.min(nx1, nx2), Math.min(nyHigh, nyLow), Math.max(2, Math.abs(nx2 - nx1)), Math.max(2, Math.abs(nyLow - nyHigh)));
+      }
+    }
+    ctx.fillStyle = zone.length === 60 ? "#b9d7ff" : "#f0d7a2";
+    ctx.font = width < 520 ? "10px sans-serif" : "11px sans-serif";
+    const text = width < 520
+      ? `${zone.length}日扣抵 ${formatPoints(zone.low)}–${formatPoints(zone.high)}`
+      : zone.label;
+    ctx.fillText(text, left + 4, Math.max(12, top - 4));
+  }
+  if (close != null && zoneLeft < width) {
+    const y = yOf(close);
+    if (y != null) {
+      ctx.strokeStyle = "rgba(231,238,244,0.85)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(zoneLeft, y);
+      ctx.lineTo(width, y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#e7eef4";
+      ctx.font = "11px sans-serif";
+      ctx.fillText(`收盤 ${formatPoints(close)}`, Math.max(8, width - 92), y - 4);
+    }
+  }
 }
 
 /** Keep the same candles and zoom after a refresh. Follow the newest bar only if that bar was already on screen. */

@@ -8,12 +8,13 @@ import { analyze, overallState } from "@/lib/analysis";
 import { buildAlerts, CONTRACT_LABEL, markProfit, unrealizedNtd, type ContractKind, type HeldLong } from "@/lib/alerts";
 import { DEFAULT_PARAMS, PARAM_HELP } from "@/lib/defaults";
 import { isFallbackNotice } from "@/lib/fallback";
+import { closedDailyBars, deductZone } from "@/lib/maZones";
 import { barsBehindCompletedSession } from "@/lib/sessionFreshness";
 import { formatBarLabel } from "@/lib/barTime";
 import { isSessionOpen, isTradingHours, taipeiParts } from "@/lib/time";
 import type { MarketAction } from "@/lib/action";
 import type { SignalLight } from "@/lib/positioning";
-import type { AnalysisParams, AnalysisResult, EdgeMode, MarketPayload, MarketSession, RuleSet, Timeframe } from "@/lib/types";
+import type { AnalysisParams, AnalysisResult, Bar, EdgeMode, MarketPayload, MarketSession, RuleSet, Timeframe } from "@/lib/types";
 
 const TIMEFRAMES: Timeframe[] = ["5m", "60m", "1d"];
 const TF_LABEL: Record<Timeframe, string> = { "5m": "5分", "60m": "60分", "1d": "日K" };
@@ -105,6 +106,11 @@ export function Terminal() {
   }, [load]);
 
   useEffect(() => {
+    setShowMa60Deduct(window.localStorage.getItem("tx-channel-deduct-60") !== "0");
+    setShowMa20Deduct(window.localStorage.getItem("tx-channel-deduct-20") !== "0");
+  }, []);
+
+  useEffect(() => {
     const id = window.setInterval(() => {
       if (isTradingHours() && !loadBusy.current) void load();
     }, 20000);
@@ -126,6 +132,8 @@ export function Terminal() {
   const stale = payload && lastBar ? dataStale(payload, tf, session) : false;
   const [clock, setClock] = useState("");
   const [panelOpen, setPanelOpen] = useState(false);
+  const [showMa60Deduct, setShowMa60Deduct] = useState(true);
+  const [showMa20Deduct, setShowMa20Deduct] = useState(true);
   const [held, setHeld] = useState<HeldLong | null>(null);
   const [holdDraft, setHoldDraft] = useState({ entry: "", kind: "small" as ContractKind, lots: "1" });
   const [notifyOn, setNotifyOn] = useState(false);
@@ -333,7 +341,27 @@ export function Terminal() {
 
       <div className="layout">
         <div className="chart-col">
-          <CandleChart bars={payload?.bars ?? []} analysis={analysis} payload={payload} showNight={session === "day"} timeframe={tf} />
+          {tf === "1d" ? (
+            <div className="deduct-bar">
+              <div className="seg">
+                <button type="button" className={showMa60Deduct ? "on" : ""} onClick={() => {
+                  setShowMa60Deduct((on) => {
+                    window.localStorage.setItem("tx-channel-deduct-60", on ? "0" : "1");
+                    return !on;
+                  });
+                }}>60日扣抵</button>
+                <button type="button" className={showMa20Deduct ? "on" : ""} onClick={() => {
+                  setShowMa20Deduct((on) => {
+                    window.localStorage.setItem("tx-channel-deduct-20", on ? "0" : "1");
+                    return !on;
+                  });
+                }}>20日扣抵</button>
+              </div>
+              <p className="hint">收盤高於扣抵值→均線往上；低於→往下。框是未來會扣掉的日K收盤範圍，較深的一段是規則用的未來5天。只用已收完的日K。</p>
+              {deductLegend(books["1d"]?.bars ?? [], showMa60Deduct, showMa20Deduct).map((line) => <p key={line} className="deduct-line">{line}</p>)}
+            </div>
+          ) : null}
+          <CandleChart bars={payload?.bars ?? []} analysis={analysis} payload={payload} showNight={session === "day"} timeframe={tf} showMa60Deduct={showMa60Deduct} showMa20Deduct={showMa20Deduct} />
           <div className="legend">
             <span><i className="sw" style={{ background: "#e25b5b" }} />上升主軌與平行線</span>
             <span><i className="sw" style={{ background: "#3dbe8c" }} />下降主軌與平行線</span>
@@ -473,6 +501,20 @@ function sessionStatus(session: MarketSession): string {
   if (session === "full" ? isTradingHours() : isSessionOpen(session)) return "交易中，自動更新";
   if (isTradingHours()) return "此時段已收盤";
   return "非交易時段";
+}
+
+function deductLegend(bars: Bar[], showMa60: boolean, showMa20: boolean): string[] {
+  const closed = closedDailyBars(bars, Math.floor(Date.now() / 1000));
+  const lines: string[] = [];
+  if (showMa60) {
+    const zone = deductZone(closed, 60);
+    if (zone) lines.push(zone.label);
+  }
+  if (showMa20) {
+    const zone = deductZone(closed, 20);
+    if (zone) lines.push(zone.label);
+  }
+  return lines;
 }
 
 function dataStale(payload: MarketPayload, tf: Timeframe, session: MarketSession): boolean {

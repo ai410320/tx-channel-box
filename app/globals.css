@@ -54,6 +54,10 @@ button { cursor: pointer; }
 .up { color: var(--up); }
 .down { color: var(--down); }
 
+.deduct-bar { padding: 8px 14px 0; display: grid; gap: 6px; }
+.deduct-bar .seg { width: fit-content; max-width: 100%; }
+.deduct-line { margin: 0; font-size: 12px; line-height: 1.45; color: #d5e0e8; }
+.action-deduct-note { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: #f0d7a2; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 12px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .sw { display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: middle; }
 
@@ -182,6 +186,8 @@ button { cursor: pointer; }
   .now-grid b { font-size: 16px; }
   .hold-form { grid-template-columns: 1fr 1fr; }
   .action-rules { grid-template-columns: 1fr; }
+  .deduct-bar .seg { width: 100%; }
+  .deduct-bar .seg button { flex: 1 1 auto; }
   .params input, .side button { min-height: 44px; }
   .statgrid { grid-template-columns: 1fr 1fr; }
 }

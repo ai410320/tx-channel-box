@@ -58,6 +58,7 @@ export function ActionPanel({ action, held, last, session, entry }: { action: Ma
           <span>{deduct?.ma60Deducts?.length ? deduct.ma60Deducts.map((value) => Math.round(value)).join("、") : "日K不足"}</span>
         </div>
       </div>
+      {deduct?.blockNote ? <p className="action-deduct-note">{deduct.blockNote}</p> : null}
       <p className="hint">{action.session === "day" ? "日盤" : "全盤"} · {action.context.sizeNote} 計算時間 {new Date(action.computedAt).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })}。{action.basedOnBarClose ? ` 收盤判斷用到 ${new Date(action.basedOnBarClose).toLocaleString("zh-TW", { timeZone: "Asia/Taipei" })} 已收完的 K 棒。` : ""}</p>
       {action.staleWarning ? <div className="alert warn" role="status">{action.staleWarning}</div> : null}
       <p className="hint">{action.disclaimer}</p>
