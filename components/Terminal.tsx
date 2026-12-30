@@ -8,7 +8,8 @@ import { analyze, overallState } from "@/lib/analysis";
 import { buildAlerts, CONTRACT_LABEL, markProfit, unrealizedNtd, type ContractKind, type HeldLong } from "@/lib/alerts";
 import { DEFAULT_PARAMS, PARAM_HELP } from "@/lib/defaults";
 import { isFallbackNotice } from "@/lib/fallback";
-import { closedDailyBars, deductZone, maLegend } from "@/lib/maZones";
+import { dailyScenarioView } from "@/lib/dailyScenario";
+import { closedDailyBars, deductZone, formatPoints, maLegend, projectedMa60 } from "@/lib/maZones";
 import { barsBehindCompletedSession } from "@/lib/sessionFreshness";
 import { formatBarLabel } from "@/lib/barTime";
 import { isSessionOpen, isTradingHours, taipeiParts } from "@/lib/time";
@@ -359,6 +360,7 @@ export function Terminal() {
               </div>
               <p className="hint">收盤高於扣抵值→均線往上；低於→往下。框是未來會扣掉的日K收盤範圍，較深的一段是規則用的未來5天。菱形是明天會扣掉的那一根。只用已收完的日K。</p>
               {deductLegend(books["1d"]?.bars ?? [], showMa60Deduct, showMa20Deduct).map((line) => <p key={line} className="deduct-line">{line}</p>)}
+              <DailyScenarioPanel bars={books["1d"]?.bars ?? []} edge={edge} params={params} showGaps={session !== "full"} />
             </div>
           ) : null}
           <CandleChart bars={payload?.bars ?? []} analysis={analysis} payload={payload} showNight={session === "day"} timeframe={tf} showMa60Deduct={showMa60Deduct} showMa20Deduct={showMa20Deduct} />
@@ -505,11 +507,31 @@ function sessionStatus(session: MarketSession): string {
   return "非交易時段";
 }
 
+function DailyScenarioPanel({ bars, edge, params, showGaps }: { bars: Bar[]; edge: EdgeMode; params: AnalysisParams; showGaps: boolean }) {
+  const closed = closedDailyBars(bars, Math.floor(Date.now() / 1000));
+  const analysis = closed.length >= 8 ? analyze(closed, edge, params, "1d", false, showGaps, false) : null;
+  const view = dailyScenarioView(closed, analysis);
+  if (!view) return null;
+  return (
+    <div className="scenario-box" aria-label="日K情境">
+      {view.rows.map((row) => (
+        <p key={row.key} className={row.active ? "scenario on" : "scenario"}>
+          <b>{row.key}</b>
+          <span>{row.text}</span>
+        </p>
+      ))}
+      <p className="hint">目前收盤 {formatPoints(view.close)}，落在{view.current ?? "尚未歸類"}。這不是投資建議。</p>
+    </div>
+  );
+}
+
 function deductLegend(bars: Bar[], showMa60: boolean, showMa20: boolean): string[] {
   const closed = closedDailyBars(bars, Math.floor(Date.now() / 1000));
   const lines: string[] = [];
   const averages = maLegend(closed);
   if (averages) lines.push(averages);
+  const projected = projectedMa60(closed);
+  if (projected != null) lines.push(`若價格持平，20 天後 MA60 約 ${formatPoints(projected)}`);
   if (showMa60) {
     const zone = deductZone(closed, 60);
     if (zone) lines.push(zone.label);

@@ -107,6 +107,15 @@ export function nextDeduct(bars: Bar[], length: 20 | 60): NextDeduct | null {
   return { length, index, close: bars[index].close, ma };
 }
 
+/** MA60 after 20 flat closes at the current close, dropping the next 20 deduct closes. */
+export function projectedMa60(bars: Bar[]): number | null {
+  const zone = deductZone(bars, 60);
+  const ma = movingAverage(bars, 60).at(-1);
+  if (!zone || ma == null) return null;
+  const sum = bars.slice(zone.from, zone.to + 1).reduce((total, bar) => total + bar.close, 0);
+  return ma + (20 * zone.close - sum) / 60;
+}
+
 export function maLegend(bars: Bar[]): string | null {
   const ma20 = nextDeduct(bars, 20);
   const ma60 = nextDeduct(bars, 60);

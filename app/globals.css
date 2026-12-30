@@ -57,6 +57,10 @@ button { cursor: pointer; }
 .deduct-bar { padding: 8px 14px 0; display: grid; gap: 6px; }
 .deduct-bar .seg { width: fit-content; max-width: 100%; }
 .deduct-line { margin: 0; font-size: 12px; line-height: 1.45; color: #d5e0e8; }
+.scenario-box { display: grid; gap: 6px; margin-top: 4px; }
+.scenario { margin: 0; display: grid; grid-template-columns: 42px 1fr; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; line-height: 1.4; color: #d5e0e8; }
+.scenario.on { border-color: #e0b15a; background: #2a2418; color: #f6e6c4; }
+.scenario b { font-weight: 700; }
 .action-deduct-note { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: #f0d7a2; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 12px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .sw { display: inline-block; width: 18px; height: 3px; margin-right: 6px; vertical-align: middle; }

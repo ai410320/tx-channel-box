@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { closedDailyBars, deductBlockNote, deductZone, downRegimeReleaseClose, maDeductNeedClose, maLegend, movingAverage, nextDeduct } from "../lib/maZones";
+import { closedDailyBars, deductBlockNote, deductZone, downRegimeReleaseClose, maDeductNeedClose, maLegend, movingAverage, nextDeduct, projectedMa60 } from "../lib/maZones";
+import { dailyScenarioView } from "../lib/dailyScenario";
+import type { AnalysisResult } from "../lib/types";
 import { taipeiUnix } from "../lib/time";
 import type { Bar } from "../lib/types";
 
@@ -79,6 +81,36 @@ test("tomorrow deducts the bar N sessions back and the legend shows both average
   assert.equal(ma60?.close, 1000);
   assert.equal(ma60?.ma, 1029.5);
   assert.equal(maLegend(bars), "MA20 1,050｜明日扣抵 1,040；MA60 1,030｜明日扣抵 1,000");
+});
+
+test("flat-price MA60 projection drops the next 20 deduct closes", () => {
+  const bars = series(80);
+  const zone = deductZone(bars, 60);
+  const ma = movingAverage(bars, 60).at(-1);
+  assert.ok(zone && ma != null);
+  const sum = bars.slice(zone.from, zone.to + 1).reduce((total, bar) => total + bar.close, 0);
+  assert.equal(projectedMa60(bars), ma + (20 * zone.close - sum) / 60);
+});
+
+test("daily scenarios use recent pivots and mark the close that sits between them", () => {
+  const bars = Array.from({ length: 20 }, (_, index) => daily(39000, `2026-12-${String(index + 1).padStart(2, "0")}`));
+  bars[10] = { ...bars[10], high: 40111, low: 38400, close: 38757 };
+  bars[12] = { ...bars[12], high: 38471, low: 37272, close: 38306 };
+  bars[19] = { ...bars[19], close: 39205, high: 39329, low: 38580 };
+  const analysis = {
+    atr: 1000,
+    channels: [{ id: "d", direction: "down", score: 1, i1: 0, p1: 38815, i2: 19, p2: 38815, slope: 0, width: 4000, touches: 3, insideRatio: 0.8, note: "" }],
+    swings: [
+      { index: 10, confirmIndex: 12, kind: "high", price: 40111, wickPrice: 40111, bodyPrice: 38757, weight: 1, excluded: false, reason: "" },
+      { index: 12, confirmIndex: 14, kind: "low", price: 37272, wickPrice: 37272, bodyPrice: 38306, weight: 1, excluded: false, reason: "" },
+    ],
+  } as AnalysisResult;
+  const view = dailyScenarioView(bars, analysis);
+  assert.equal(view?.swingHigh, 40111);
+  assert.equal(view?.swingLow, 37272);
+  assert.equal(view?.railRelease, 39315);
+  assert.equal(view?.current, "盤整");
+  assert.equal(view?.rows.find((row) => row.key === "盤整")?.active, true);
 });
 
 test("moving average starts once the window is full", () => {
