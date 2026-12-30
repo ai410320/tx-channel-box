@@ -18,7 +18,8 @@ import { channelBounds, railPrice } from "@/lib/analysis";
 import { chartTimeUnix, formatAxisTick, formatBarCrosshair } from "@/lib/barTime";
 import { CHART } from "@/lib/chartPalette";
 import { closedDailyBars, deductZone, formatPoints, movingAverage, nextDeduct, type DeductZone } from "@/lib/maZones";
-import type { AnalysisResult, Bar, ChannelLine, MarketPayload, Timeframe } from "@/lib/types";
+import { sessionRangeFromChart } from "@/lib/sessionRange";
+import type { AnalysisResult, Bar, ChannelLine, MarketPayload, SessionRange, Timeframe } from "@/lib/types";
 
 interface Props {
   bars: Bar[];
@@ -178,30 +179,28 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
         ctx.fillText(box.label, x1 + 4, y1 - 4);
       }
 
+      const plotWidth = Math.max(80, rect.width - ch.priceScale("right").width());
+      const tags: EdgeTag[] = [];
       currentAnalysis.channels.forEach((channel, idx) => {
-        drawChannel(ctx, channel, idx === 0, xOf, yOf, currentBars.length, currentAnalysis);
+        tags.push(...drawChannel(ctx, channel, idx === 0, xOf, yOf, currentBars.length, plotWidth, currentAnalysis));
       });
 
-      if (showNightRef.current && currentPayload?.night) {
-        const lines: [number, string, string][] = [
-          [currentPayload.night.high, "夜高", CHART.night],
-          [currentPayload.night.low, "夜低", CHART.night],
-          [currentPayload.night.close, "夜收", CHART.mid],
-        ];
-        for (const [price, label, color] of lines) {
-          const y = yOf(price);
+      const range = currentPayload?.sessionRange ?? sessionRangeFromChart(currentBars, currentPayload?.night ?? null);
+      if (range) {
+        for (const line of sessionLines(range)) {
+          const y = yOf(line.price);
           if (y == null) continue;
-          ctx.strokeStyle = color;
-          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = line.color;
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([]);
           ctx.beginPath();
           ctx.moveTo(0, y);
-          ctx.lineTo(rect.width, y);
+          ctx.lineTo(plotWidth, y);
           ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle = color;
-          ctx.fillText(`${label} ${price}`, 8, y - 3);
+          tags.push({ y, text: `${line.label} ${formatPoints(line.price)}`, color: line.color });
         }
       }
+      drawEdgeTags(ctx, tags, plotWidth, rect.height);
 
       if (timeframeRef.current === "1d") {
         drawDeductOverlay(ctx, ch, series, currentBars, rect.width, showMa60Ref.current, showMa20Ref.current);
@@ -496,6 +495,40 @@ function indexOfTime(bars: Bar[], time: number, timeframe: Timeframe): number | 
   return null;
 }
 
+interface EdgeTag {
+  y: number;
+  text: string;
+  color: string;
+}
+
+function sessionLines(range: SessionRange): { price: number; label: string; color: string }[] {
+  const lines: { price: number; label: string; color: string }[] = [];
+  if (range.dayHigh != null) lines.push({ price: range.dayHigh, label: "日盤高", color: CHART.dayLevel });
+  if (range.dayLow != null) lines.push({ price: range.dayLow, label: "日盤低", color: CHART.dayLevel });
+  if (range.nightHigh != null) lines.push({ price: range.nightHigh, label: "夜盤高", color: CHART.night });
+  if (range.nightLow != null) lines.push({ price: range.nightLow, label: "夜盤低", color: CHART.night });
+  return lines;
+}
+
+function drawEdgeTags(ctx: CanvasRenderingContext2D, tags: EdgeTag[], plotWidth: number, height: number) {
+  const placed = tags
+    .filter((tag) => tag.y >= 8 && tag.y <= height - 8)
+    .sort((a, b) => a.y - b.y);
+  let floor = 8;
+  for (const tag of placed) {
+    const y = Math.max(tag.y, floor);
+    ctx.font = "bold 11px sans-serif";
+    const width = ctx.measureText(tag.text).width + 8;
+    const left = Math.max(2, plotWidth - width - 4);
+    const top = Math.min(height - 16, Math.max(2, y - 8));
+    ctx.fillStyle = "rgba(13,17,21,0.88)";
+    ctx.fillRect(left, top, width, 15);
+    ctx.fillStyle = tag.color;
+    ctx.fillText(tag.text, left + 4, top + 12);
+    floor = top + 16;
+  }
+}
+
 function drawChannel(
   ctx: CanvasRenderingContext2D,
   channel: ChannelLine,
@@ -503,22 +536,27 @@ function drawChannel(
   xOf: (i: number) => number | null,
   yOf: (p: number) => number | null,
   n: number,
+  plotWidth: number,
   analysis: AnalysisResult,
-) {
+): EdgeTag[] {
   const steps = 2;
   const color = channel.direction === "up" ? "rgba(213,94,0," : "rgba(0,158,115,";
+  const ink = channel.direction === "up" ? CHART.upRail : CHART.downRail;
+  const name = channel.direction === "up" ? "上升軌" : "下降軌";
   const last = n - 1;
   const from = channel.i1;
   const to = last + 4;
   const lastX = xOf(last);
   const prevX = last > 0 ? xOf(last - 1) : null;
   const barSpacing = lastX != null && prevX != null && lastX !== prevX ? lastX - prevX : 8;
-  const drawLine = (offset: number, dash: number[], alpha: number, width: number) => {
-    ctx.strokeStyle = `${color}${alpha})`;
+  const drawLine = (offset: number, alpha: number, width: number, stroke = color) => {
+    ctx.strokeStyle = stroke === color ? `${color}${alpha})` : stroke;
     ctx.lineWidth = width;
-    ctx.setLineDash(dash);
+    ctx.setLineDash([]);
     ctx.beginPath();
     let started = false;
+    let endX: number | null = null;
+    let endY: number | null = null;
     for (let i = from; i <= to; i++) {
       const price = railPrice(channel, i) + offset;
       const y = yOf(price);
@@ -528,22 +566,39 @@ function drawChannel(
         ctx.moveTo(xx, y);
         started = true;
       } else ctx.lineTo(xx, y);
+      endX = xx;
+      endY = y;
+    }
+    if (started && endX != null && endY != null && endX < plotWidth) {
+      const price = railPrice(channel, last) + offset + channel.slope * Math.max(0, (plotWidth - endX) / barSpacing);
+      const y = yOf(price);
+      if (y != null) ctx.lineTo(plotWidth, y);
     }
     ctx.stroke();
-    ctx.setLineDash([]);
   };
 
   const sign = channel.direction === "up" ? 1 : -1;
-  const railDash = channel.direction === "up" ? [] : [8, 4];
-  drawLine(0, railDash, primary ? 0.98 : 0.55, primary ? 3 : 1.5);
-  drawLine(sign * channel.width, railDash, primary ? 0.98 : 0.55, primary ? 3 : 1.5);
+  const railWidth = primary ? 3 : 1.75;
+  drawLine(0, primary ? 0.98 : 0.7, railWidth);
+  drawLine(sign * channel.width, primary ? 0.98 : 0.7, railWidth);
+  drawLine(sign * channel.width * 0.5, 1, primary ? 2 : 1.25, CHART.mid);
   if (primary) {
-    drawLine(sign * channel.width * 0.5, [2, 3], 0.9, 2);
     for (let s = 1; s <= steps; s++) {
-      drawLine(sign * channel.width * (s + 1), [2, 3], 0.35, 1);
-      drawLine(-sign * channel.width * s, [2, 3], 0.35, 1);
+      drawLine(sign * channel.width * (s + 1), 0.35, 1);
+      drawLine(-sign * channel.width * s, 0.35, 1);
     }
+  }
+  const tags: EdgeTag[] = [];
+  const edges: [number, string][] = channel.direction === "up"
+    ? [[0, "下緣"], [channel.width, "上緣"], [channel.width * 0.5, "中線"]]
+    : [[0, "上緣"], [-channel.width, "下緣"], [-channel.width * 0.5, "中線"]];
+  for (const [offset, edge] of edges) {
+    const price = railPrice(channel, last) + offset;
+    const y = yOf(price);
+    if (y == null) continue;
+    tags.push({ y, text: `${name} ${edge} ${formatPoints(price)}`, color: edge === "中線" ? CHART.mid : ink });
   }
   void channelBounds;
   void analysis;
+  return tags;
 }

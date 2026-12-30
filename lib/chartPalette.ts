@@ -8,5 +8,6 @@ export const CHART = {
   mid: "#F0E442",
   projection: "#56B4E9",
   night: "#56B4E9",
+  dayLevel: "#0072B2",
   text: "#F4F7FA",
 } as const;

@@ -46,6 +46,14 @@ export interface GapInfo {
   gapVsNight: number | null;
 }
 
+export interface SessionRange {
+  tradeDate: string;
+  dayHigh: number | null;
+  dayLow: number | null;
+  nightHigh: number | null;
+  nightLow: number | null;
+}
+
 export interface MarketPayload {
   session: MarketSession;
   timeframe: Timeframe;
@@ -55,6 +63,7 @@ export interface MarketPayload {
   rollDates: string[];
   night: NightSummary | null;
   gap: GapInfo | null;
+  sessionRange: SessionRange | null;
   source: string;
   live: boolean;
   liveNote: string;

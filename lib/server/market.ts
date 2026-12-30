@@ -12,6 +12,7 @@ import { fallbackNotice } from "../fallback";
 import { barsBehindCompletedSession, behindSnapshotWarning, completedSessionLabel } from "../sessionFreshness";
 import { minutesFromChartHistory, sessionMinutes, withRecentTradeDates } from "../liveMinutes";
 import { addDays, isTradingDay, monthCode, nightBarCalendarDate, nightEveningDate, nightTradeDate, previousTradingDay, taipeiParts, taipeiUnix } from "../time";
+import { sessionRangeFromDaily } from "../sessionRange";
 import { loadSnapshot } from "./snapshot";
 import type {
   Bar,
@@ -1436,6 +1437,7 @@ function payloadFrom(dataset: Dataset, session: MarketSession, timeframe: Timefr
         : dataset.liveNight.length > 0;
   const night = session === "day" ? nightReference(dataset.nightDaily, dataset.dayDaily) : null;
   const gap = session === "day" ? gapInfo(dataset.dayDaily, night) : null;
+  const sessionRange = sessionRangeFromDaily(dataset.dayDaily, dataset.nightDaily);
   const contract = bars.at(-1)?.contract || dataset.liveContract;
   if (dataset.fallback) {
     const last = bars.at(-1);
@@ -1457,6 +1459,7 @@ function payloadFrom(dataset: Dataset, session: MarketSession, timeframe: Timefr
     rollDates: dataset.rolls,
     night,
     gap,
+    sessionRange,
     source: "臺灣期貨交易所：日 K 用 2024-01 起的每日行情 CSV，近月依日盤成交量、不做換月回補；5 分與 60 分用前段逐筆成交；盤中與尚未入檔的時段用行情資訊網 1 分 K",
     live: liveUsed,
     liveNote: liveUsed
