@@ -76,6 +76,7 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
         borderColor: "#2c3844",
         timeVisible: true,
         secondsVisible: false,
+        rightOffset: 12,
         tickMarkFormatter: (time: number, tickMarkType: number) => {
           const frame = timeframeRef.current;
           const bar = barsRef.current.find((item) => chartTimeUnix(item, frame) === time);
@@ -196,13 +197,13 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
           const y = yOf(line.price);
           if (y == null) continue;
           ctx.strokeStyle = line.color;
-          ctx.lineWidth = 2.5;
+          ctx.lineWidth = 1.5;
           ctx.setLineDash([]);
           ctx.beginPath();
           ctx.moveTo(0, y);
           ctx.lineTo(plotWidth, y);
           ctx.stroke();
-          tags.push({ y, text: `${line.label} ${formatPoints(line.price)}`, color: line.color });
+          tags.push({ y, text: `${line.label} ${formatPoints(line.price)}`, color: line.color, priority: 4 });
         }
       }
       for (const line of closeLines(currentPayload, currentBars, range)) {
@@ -215,7 +216,7 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
         ctx.moveTo(0, y);
         ctx.lineTo(plotWidth, y);
         ctx.stroke();
-        tags.push({ y, text: `${line.label} ${formatPoints(line.price)}`, color: line.color });
+        tags.push({ y, text: `${line.label} ${formatPoints(line.price)}`, color: line.color, priority: line.label.includes("現價") || line.label.includes("收盤") || line.label.includes("日K收盤") ? 1 : 3 });
       }
       if (timeframeRef.current === "1d") {
         const closed = closedDailyBars(currentBars, Math.floor(Date.now() / 1000));
@@ -227,7 +228,7 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
           if (price == null) continue;
           const y = yOf(price);
           if (y == null) continue;
-          tags.push({ y, text: `${label} ${formatPoints(price)}`, color });
+          tags.push({ y, text: `${label} ${formatPoints(price)}`, color, priority: 2 });
         }
       }
       drawEdgeTags(ctx, tags, plotWidth, rect.height);
@@ -369,7 +370,7 @@ function focusDailyDeducts(chart: IChartApi, bars: Bar[]) {
     chart.timeScale().fitContent();
     return;
   }
-  chart.timeScale().setVisibleLogicalRange({ from: startIndex - 1, to: bars.length + 2 });
+  chart.timeScale().setVisibleLogicalRange({ from: startIndex - 1, to: bars.length + 12 });
 }
 
 function drawDeductOverlay(
@@ -512,6 +513,7 @@ interface EdgeTag {
   y: number;
   text: string;
   color: string;
+  priority: number;
 }
 
 function sessionLines(range: SessionRange): { price: number; label: string; color: string }[] {
@@ -543,30 +545,31 @@ function closeLines(
   add(range?.nightClose, "夜盤收", CHART.night, 2);
   add(payload?.gap?.prevDayClose ?? previousClose(bars), "前收", CHART.text, 1.5);
   const last = bars.at(-1)?.close;
-  add(last, payload?.live ? "現價" : "收盤", "#F4F7FA", 2.5);
+  add(last, payload?.live ? "現價" : "收盤", "#F4F7FA", 2);
   if (payload?.timeframe === "1d") {
     const closed = closedDailyBars(bars, Math.floor(Date.now() / 1000)).at(-1)?.close;
-    add(closed, "日K收盤", "#F4F7FA", 2.5);
+    add(closed, "日K收盤", "#F4F7FA", 2);
   }
   return lines;
 }
 
 function drawEdgeTags(ctx: CanvasRenderingContext2D, tags: EdgeTag[], plotWidth: number, height: number) {
-  const placed = tags
+  const ordered = tags
     .filter((tag) => tag.y >= 8 && tag.y <= height - 8)
-    .sort((a, b) => a.y - b.y);
-  let floor = 8;
-  for (const tag of placed) {
-    const y = Math.max(tag.y, floor);
+    .sort((a, b) => a.priority - b.priority || a.y - b.y);
+  const taken: number[] = [];
+  const minGap = height < 420 ? 16 : 15;
+  for (const tag of ordered) {
+    if (taken.some((y) => Math.abs(y - tag.y) < minGap)) continue;
     ctx.font = "bold 11px sans-serif";
     const width = ctx.measureText(tag.text).width + 8;
     const left = Math.max(2, plotWidth - width - 4);
-    const top = Math.min(height - 16, Math.max(2, y - 8));
+    const top = Math.min(height - 16, Math.max(2, tag.y - 8));
     ctx.fillStyle = "rgba(13,17,21,0.88)";
     ctx.fillRect(left, top, width, 15);
     ctx.fillStyle = tag.color;
     ctx.fillText(tag.text, left + 4, top + 12);
-    floor = top + 16;
+    taken.push(tag.y);
   }
 }
 
@@ -642,7 +645,7 @@ function drawChannel(
     const price = railPrice(channel, last) + offset;
     const y = yOf(price);
     if (y == null) continue;
-    tags.push({ y, text: `${name} ${edge} ${formatPoints(price)}`, color: edge === "中線" ? CHART.mid : ink });
+    tags.push({ y, text: `${name} ${edge} ${formatPoints(price)}`, color: edge === "中線" ? CHART.mid : ink, priority: 2 });
   }
   void channelBounds;
   void analysis;
