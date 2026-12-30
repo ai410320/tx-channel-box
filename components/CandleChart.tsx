@@ -99,10 +99,11 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
     });
     chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
     candles.applyOptions({
-      autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
+      autoscaleInfoProvider: (original: () => { priceRange: { minValue: number; maxValue: number } | null } | null) => {
         const base = original();
         const extra = scaleRef.current;
-        if (!base || !extra) return base;
+        // Leaving the daily view can autoscale before the new bars have a price range.
+        if (!base?.priceRange || !extra) return base;
         return {
           ...base,
           priceRange: {
@@ -239,6 +240,11 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
     const sameView = viewKey !== "" && viewKey === shownKeyRef.current && previousBars.length > 0 && previousRange != null;
 
     const frame = timeframe;
+    if (frame !== "1d") {
+      scaleRef.current = null;
+      ma20Ref.current?.setData([]);
+      ma60Ref.current?.setData([]);
+    }
     candles.setData(
       bars.map((b) => ({
         time: chartTimeUnix(b, frame) as UTCTimestamp,
