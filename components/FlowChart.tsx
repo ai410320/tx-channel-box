@@ -51,8 +51,8 @@ export function FlowChart({ title, series, note }: { title: string; series: Flow
     for (const item of usable) {
       const line = chart.addSeries(LineSeries, {
         color: item.color,
-        lineWidth: 2,
-        lineStyle: item.dashed ? LineStyle.Dashed : LineStyle.Solid,
+        lineWidth: item.axis === "right" ? 3 : 2,
+        lineStyle: LineStyle.Solid,
         priceScaleId: item.axis === "right" ? "right" : "left",
         priceLineVisible: false,
         lastValueVisible: false,

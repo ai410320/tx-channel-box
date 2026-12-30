@@ -18,7 +18,7 @@ import { channelBounds, railPrice } from "@/lib/analysis";
 import { chartTimeUnix, formatAxisTick, formatBarCrosshair } from "@/lib/barTime";
 import { CHART } from "@/lib/chartPalette";
 import { closedDailyBars, deductZone, formatPoints, movingAverage, nextDeduct, type DeductZone } from "@/lib/maZones";
-import { sessionRangeFromChart } from "@/lib/sessionRange";
+import { previousClose, sessionRangeFromChart } from "@/lib/sessionRange";
 import type { AnalysisResult, Bar, ChannelLine, MarketPayload, SessionRange, Timeframe } from "@/lib/types";
 
 interface Props {
@@ -66,7 +66,11 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
       autoSize: true,
       layout: { background: { type: ColorType.Solid, color: "#0d1115" }, textColor: "#c5d2dc" },
       grid: { vertLines: { color: "#1b242c" }, horzLines: { color: "#1b242c" } },
-      crosshair: { mode: CrosshairMode.Normal },
+      crosshair: {
+        mode: CrosshairMode.Normal,
+        vertLine: { style: LineStyle.Solid },
+        horzLine: { style: LineStyle.Solid },
+      },
       rightPriceScale: { borderColor: "#2c3844" },
       timeScale: {
         borderColor: "#2c3844",
@@ -95,6 +99,8 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
       borderDownColor: "#3dbe8c",
       wickUpColor: "#e25b5b",
       wickDownColor: "#3dbe8c",
+      priceLineVisible: false,
+      priceLineStyle: LineStyle.Solid,
     });
     const volume = chart.addSeries(HistogramSeries, {
       priceFormat: { type: "volume" },
@@ -116,7 +122,7 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
         };
       },
     });
-    const ma20 = chart.addSeries(LineSeries, { color: CHART.ma20Line, lineWidth: 3, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+    const ma20 = chart.addSeries(LineSeries, { color: CHART.ma20Line, lineWidth: 2, lineStyle: LineStyle.Solid, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
     const ma60 = chart.addSeries(LineSeries, { color: CHART.ma60, lineWidth: 3, lineStyle: LineStyle.Solid, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
     chartRef.current = chart;
     candleRef.current = candles;
@@ -169,11 +175,10 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
         if (x1 == null || x2 == null || y1 == null || y2 == null) continue;
         ctx.fillStyle = box.kind === "projection" ? "rgba(86,180,233,0.12)" : "rgba(240,228,66,0.12)";
         ctx.strokeStyle = box.kind === "projection" ? CHART.projection : CHART.mid;
-        ctx.lineWidth = 2;
-        ctx.setLineDash(box.kind === "projection" ? [2, 3] : [6, 4]);
+        ctx.lineWidth = box.kind === "projection" ? 1.5 : 2;
+        ctx.setLineDash([]);
         ctx.fillRect(x1, y1, Math.max(2, x2 - x1), y2 - y1);
         ctx.strokeRect(x1, y1, Math.max(2, x2 - x1), y2 - y1);
-        ctx.setLineDash([]);
         ctx.fillStyle = CHART.mid;
         ctx.font = "11px sans-serif";
         ctx.fillText(box.label, x1 + 4, y1 - 4);
@@ -198,6 +203,31 @@ export function CandleChart({ bars, analysis, payload, showNight, timeframe, sho
           ctx.lineTo(plotWidth, y);
           ctx.stroke();
           tags.push({ y, text: `${line.label} ${formatPoints(line.price)}`, color: line.color });
+        }
+      }
+      for (const line of closeLines(currentPayload, currentBars, range)) {
+        const y = yOf(line.price);
+        if (y == null) continue;
+        ctx.strokeStyle = line.color;
+        ctx.lineWidth = line.width;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(plotWidth, y);
+        ctx.stroke();
+        tags.push({ y, text: `${line.label} ${formatPoints(line.price)}`, color: line.color });
+      }
+      if (timeframeRef.current === "1d") {
+        const closed = closedDailyBars(currentBars, Math.floor(Date.now() / 1000));
+        const maTags: [number | null | undefined, string, string][] = [
+          [movingAverage(closed, 20).at(-1), "MA20", CHART.ma20Line],
+          [movingAverage(closed, 60).at(-1), "MA60", CHART.ma60],
+        ];
+        for (const [price, label, color] of maTags) {
+          if (price == null) continue;
+          const y = yOf(price);
+          if (y == null) continue;
+          tags.push({ y, text: `${label} ${formatPoints(price)}`, color });
         }
       }
       drawEdgeTags(ctx, tags, plotWidth, rect.height);
@@ -364,7 +394,6 @@ function drawDeductOverlay(
   };
   const xOf = (index: number) => chart.timeScale().logicalToCoordinate(index as never);
   const yOf = (price: number) => series.priceToCoordinate(price);
-  const close = closed.at(-1)?.close;
   let zoneLeft = width;
   for (const zone of zones) {
     const i1 = indexOf(zone.from);
@@ -385,11 +414,10 @@ function drawDeductOverlay(
     const ma60 = zone.length === 60;
     ctx.fillStyle = ma60 ? "rgba(230,159,0,0.20)" : "rgba(0,114,178,0.28)";
     ctx.strokeStyle = ma60 ? CHART.ma60 : CHART.ma20;
-    ctx.lineWidth = 3;
-    ctx.setLineDash(ma60 ? [] : [8, 5]);
+    ctx.lineWidth = ma60 ? 3 : 2;
+    ctx.setLineDash([]);
     ctx.fillRect(left, top, Math.max(2, right - left), height);
     ctx.strokeRect(left, top, Math.max(2, right - left), height);
-    ctx.setLineDash([]);
     if (n1 != null && n2 != null) {
       const nx1 = xOf(n1);
       const nx2 = xOf(n2);
@@ -431,22 +459,7 @@ function drawDeductOverlay(
       ctx.fillText(formatPoints(mark.close), x + 7, y - 8);
     }
   }
-  if (close != null && zoneLeft < width) {
-    const y = yOf(close);
-    if (y != null) {
-      ctx.strokeStyle = "rgba(231,238,244,0.85)";
-      ctx.lineWidth = 1;
-      ctx.setLineDash([5, 4]);
-      ctx.beginPath();
-      ctx.moveTo(zoneLeft, y);
-      ctx.lineTo(width, y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = "#e7eef4";
-      ctx.font = "11px sans-serif";
-      ctx.fillText(`收盤 ${formatPoints(close)}`, 8, y - 4);
-    }
-  }
+  void zoneLeft;
 }
 
 /** Keep the same candles and zoom after a refresh. Follow the newest bar only if that bar was already on screen. */
@@ -507,6 +520,34 @@ function sessionLines(range: SessionRange): { price: number; label: string; colo
   if (range.dayLow != null) lines.push({ price: range.dayLow, label: "日盤低", color: CHART.dayLevel });
   if (range.nightHigh != null) lines.push({ price: range.nightHigh, label: "夜盤高", color: CHART.night });
   if (range.nightLow != null) lines.push({ price: range.nightLow, label: "夜盤低", color: CHART.night });
+  return lines;
+}
+
+function closeLines(
+  payload: MarketPayload | null,
+  bars: Bar[],
+  range: SessionRange | null,
+): { price: number; label: string; color: string; width: number }[] {
+  const lines: { price: number; label: string; color: string; width: number }[] = [];
+  const add = (price: number | null | undefined, label: string, color: string, width: number) => {
+    if (price == null) return;
+    const same = lines.find((line) => Math.round(line.price) === Math.round(price));
+    if (same) {
+      if (!same.label.includes(label)) same.label = `${same.label}／${label}`;
+      same.width = Math.max(same.width, width);
+      return;
+    }
+    lines.push({ price, label, color, width });
+  };
+  add(range?.dayClose, "日盤收", CHART.dayLevel, 2);
+  add(range?.nightClose, "夜盤收", CHART.night, 2);
+  add(payload?.gap?.prevDayClose ?? previousClose(bars), "前收", CHART.text, 1.5);
+  const last = bars.at(-1)?.close;
+  add(last, payload?.live ? "現價" : "收盤", "#F4F7FA", 2.5);
+  if (payload?.timeframe === "1d") {
+    const closed = closedDailyBars(bars, Math.floor(Date.now() / 1000)).at(-1)?.close;
+    add(closed, "日K收盤", "#F4F7FA", 2.5);
+  }
   return lines;
 }
 
@@ -578,17 +619,22 @@ function drawChannel(
   };
 
   const sign = channel.direction === "up" ? 1 : -1;
-  const railWidth = primary ? 3 : 1.75;
-  drawLine(0, primary ? 0.98 : 0.7, railWidth);
-  drawLine(sign * channel.width, primary ? 0.98 : 0.7, railWidth);
-  drawLine(sign * channel.width * 0.5, 1, primary ? 2 : 1.25, CHART.mid);
+  const railWidth = primary ? 3 : 1.25;
+  drawLine(0, primary ? 0.98 : 0.38, railWidth);
+  drawLine(sign * channel.width, primary ? 0.98 : 0.38, railWidth);
+  drawLine(sign * channel.width * 0.5, primary ? 1 : 0.4, primary ? 2 : 1, primary ? CHART.mid : "rgba(240,228,66,0.45)");
   if (primary) {
     for (let s = 1; s <= steps; s++) {
-      drawLine(sign * channel.width * (s + 1), 0.35, 1);
-      drawLine(-sign * channel.width * s, 0.35, 1);
+      drawLine(sign * channel.width * (s + 1), 0.22, 1);
+      drawLine(-sign * channel.width * s, 0.22, 1);
     }
   }
   const tags: EdgeTag[] = [];
+  if (!primary) {
+    void channelBounds;
+    void analysis;
+    return tags;
+  }
   const edges: [number, string][] = channel.direction === "up"
     ? [[0, "下緣"], [channel.width, "上緣"], [channel.width * 0.5, "中線"]]
     : [[0, "上緣"], [-channel.width, "下緣"], [-channel.width * 0.5, "中線"]];

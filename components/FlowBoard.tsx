@@ -70,7 +70,7 @@ export function FlowBoard() {
     const nightRows = inWindow(data.nightHistory, from, to);
     const closes = inWindow(data.closes ?? [], from, to);
     const volumes = inWindow(data.nightVolumes ?? [], from, to);
-    const price: FlowSeries = { name: "台指收盤", color: "#93a4b3", axis: "right", dashed: true, data: points(closes, (row) => row.close) };
+    const price: FlowSeries = { name: "台指收盤", color: "#F0E442", axis: "right", data: points(closes, (row) => row.close) };
     return {
       history,
       nightRows,

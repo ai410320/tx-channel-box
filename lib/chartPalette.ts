@@ -1,4 +1,4 @@
-/** Okabe-Ito colors. Series also differ by line style, not color alone. */
+/** Okabe-Ito colors. Lines stay solid and differ by color, width, and labels. */
 export const CHART = {
   ma60: "#E69F00",
   ma20: "#0072B2",

@@ -52,6 +52,8 @@ export interface SessionRange {
   dayLow: number | null;
   nightHigh: number | null;
   nightLow: number | null;
+  dayClose: number | null;
+  nightClose: number | null;
 }
 
 export interface MarketPayload {

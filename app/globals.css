@@ -79,14 +79,14 @@ button { cursor: pointer; }
   color: #e7fff6;
 }
 .scenario.on.range {
-  border: 2px dashed #F0E442;
+  border: 2px solid #F0E442;
   background-color: #24210c;
   background-image: radial-gradient(rgba(240,228,66,0.4) 1px, transparent 1.6px);
   background-size: 8px 8px;
   color: #fff8c8;
 }
 .scenario.on.bear {
-  border: 2px dotted #D55E00;
+  border: 3px solid #D55E00;
   background-color: #2a160c;
   background-image: repeating-linear-gradient(0deg, rgba(213,94,0,0.34) 0 3px, transparent 3px 8px);
   color: #ffe6d6;
@@ -109,8 +109,8 @@ button { cursor: pointer; }
 .rule-switch button { min-height: 44px; flex: 1 1 auto; }
 .alerts { display: grid; gap: 6px; margin-top: 10px; }
 .alert { padding: 8px 10px; border-radius: 8px; font-size: 14px; line-height: 1.4; background: #243140; }
-.alert.warn { background: #2a2610; color: #F0E442; border-left: 4px dashed #F0E442; }
-.alert.stop { background: #2a160c; color: #ffd2b8; border-left: 4px dotted #D55E00; }
+.alert.warn { background: #2a2610; color: #F0E442; border-left: 4px solid #F0E442; }
+.alert.stop { background: #2a160c; color: #ffd2b8; border-left: 4px solid #D55E00; }
 .alert.info { background: #1c3140; color: #d5e7f5; }
 .hold-box { margin-top: 10px; display: grid; gap: 6px; }
 .hold-title { font-size: 13px; color: var(--amber); }
@@ -161,8 +161,8 @@ button { cursor: pointer; }
 .action-kicker { color: var(--amber); font-size: 12px; letter-spacing: 0.08em; }
 .action-state { font-size: 26px; font-weight: 750; line-height: 1.2; margin-top: 2px; padding-left: 8px; border-left: 4px solid var(--line); }
 .action-state.go { color: #009E73; border-left-style: solid; border-left-color: #009E73; }
-.action-state.stop { color: #D55E00; border-left-style: dotted; border-left-color: #D55E00; }
-.action-state.trim { color: #F0E442; border-left-style: dashed; border-left-color: #F0E442; }
+.action-state.stop { color: #D55E00; border-left-style: solid; border-left-color: #D55E00; }
+.action-state.trim { color: #F0E442; border-left-style: solid; border-left-color: #F0E442; }
 .action-state.wait { color: #56B4E9; border-left-style: solid; border-left-color: #56B4E9; }
 .action-reason, .action-turn { margin: 4px 0 0; font-size: 14px; line-height: 1.4; }
 .action-turn { color: var(--amber); }

@@ -18,6 +18,8 @@ test("session range uses the latest day and the night of that trade date", () =>
     dayLow: 38800,
     nightHigh: 39800,
     nightLow: 38600,
+    dayClose: 39600,
+    nightClose: 39800,
   });
 });
 
