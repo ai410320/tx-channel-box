@@ -8,7 +8,7 @@ import { analyze, overallState } from "@/lib/analysis";
 import { buildAlerts, CONTRACT_LABEL, markProfit, unrealizedNtd, type ContractKind, type HeldLong } from "@/lib/alerts";
 import { DEFAULT_PARAMS, PARAM_HELP } from "@/lib/defaults";
 import { isFallbackNotice } from "@/lib/fallback";
-import { dailyScenarioView } from "@/lib/dailyScenario";
+import { dailyScenarioView, formatPointGap, type DailyScenarioView, type ScenarioKey } from "@/lib/dailyScenario";
 import { closedDailyBars, deductZone, formatPoints, maLegend, projectedMa60 } from "@/lib/maZones";
 import { barsBehindCompletedSession } from "@/lib/sessionFreshness";
 import { formatBarLabel } from "@/lib/barTime";
@@ -126,10 +126,16 @@ export function Terminal() {
     }
     return out;
   }, [books, edge, params, session]);
+  const dailyScenario = useMemo(() => {
+    const closed = closedDailyBars(books["1d"]?.bars ?? [], Math.floor(Date.now() / 1000));
+    if (closed.length < 8) return null;
+    return dailyScenarioView(closed, analyze(closed, edge, params, "1d", false, session !== "full", false), params.breakM);
+  }, [books, edge, params, session]);
   const analysis = analyses[tf] ?? null;
   const overall = overallState(analyses["1d"]?.state, analyses["60m"]?.state, analyses["5m"]?.state);
   const situation = analysis?.situation;
   const lastBar = payload?.bars.at(-1);
+  const latestPrice = lastBar?.close ?? dailyScenario?.close ?? null;
   const stale = payload && lastBar ? dataStale(payload, tf, session) : false;
   const [clock, setClock] = useState("");
   const [panelOpen, setPanelOpen] = useState(false);
@@ -234,7 +240,10 @@ export function Terminal() {
 
   return (
     <div className="app">
-      <ActionPanel action={action} held={Boolean(markedHeld)} last={lastBar?.close ?? null} session={session === "day" ? "day" : "full"} entry={markedHeld?.entry ?? null} />
+      <div className="action-row">
+        <ActionPanel action={action} held={Boolean(markedHeld)} last={lastBar?.close ?? null} session={session === "day" ? "day" : "full"} entry={markedHeld?.entry ?? null} />
+        <DailyScenarioPanel view={dailyScenario} latestPrice={latestPrice} />
+      </div>
       <header className="top">
         <div className="brand">
           台指期軌道框型
@@ -360,7 +369,7 @@ export function Terminal() {
               </div>
               <p className="hint">收盤高於扣抵值→均線往上；低於→往下。框是未來會扣掉的日K收盤範圍，較深的一段是規則用的未來5天。菱形是明天會扣掉的那一根。只用已收完的日K。</p>
               {deductLegend(books["1d"]?.bars ?? [], showMa60Deduct, showMa20Deduct).map((line) => <p key={line} className="deduct-line">{line}</p>)}
-              <DailyScenarioPanel bars={books["1d"]?.bars ?? []} edge={edge} params={params} showGaps={session !== "full"} />
+              <DailyScenarioPanel view={dailyScenario} latestPrice={latestPrice} compact />
             </div>
           ) : null}
           <CandleChart bars={payload?.bars ?? []} analysis={analysis} payload={payload} showNight={session === "day"} timeframe={tf} showMa60Deduct={showMa60Deduct} showMa20Deduct={showMa20Deduct} />
@@ -507,21 +516,42 @@ function sessionStatus(session: MarketSession): string {
   return "非交易時段";
 }
 
-function DailyScenarioPanel({ bars, edge, params, showGaps }: { bars: Bar[]; edge: EdgeMode; params: AnalysisParams; showGaps: boolean }) {
-  const closed = closedDailyBars(bars, Math.floor(Date.now() / 1000));
-  const analysis = closed.length >= 8 ? analyze(closed, edge, params, "1d", false, showGaps, false) : null;
-  const view = dailyScenarioView(closed, analysis);
-  if (!view) return null;
+const SCENARIO_TONE: Record<ScenarioKey, string> = { 偏多: "bull", 盤整: "range", 偏空: "bear" };
+
+function DailyScenarioPanel({ view, latestPrice, compact = false }: { view: DailyScenarioView | null; latestPrice: number | null; compact?: boolean }) {
+  if (!view) {
+    if (compact) return null;
+    return (
+      <section className="scenario-panel" aria-label="日K情境">
+        <div className="scenario-kicker">日K情境</div>
+        <div className="scenario-state">判斷中</div>
+      </section>
+    );
+  }
+  const price = latestPrice ?? view.close;
+  const priceNote = Math.round(price) === Math.round(view.close)
+    ? `最新價 ${formatPoints(price)}`
+    : `最新價 ${formatPoints(price)}，情境用已收完日K收盤 ${formatPoints(view.close)}`;
   return (
-    <div className="scenario-box" aria-label="日K情境">
+    <section className={compact ? "scenario-box compact" : "scenario-panel"} aria-label="日K情境">
+      {compact ? null : <div className="scenario-kicker">日K情境</div>}
+      <div className={`scenario-state ${view.current ? SCENARIO_TONE[view.current] : ""}`}>{view.current ?? "尚未歸類"}</div>
+      <p className="hint">{priceNote}。距離是觸發價減最新價。</p>
       {view.rows.map((row) => (
-        <p key={row.key} className={row.active ? "scenario on" : "scenario"}>
+        <div key={row.key} className={`scenario ${SCENARIO_TONE[row.key]}${row.active ? " on" : ""}`}>
           <b>{row.key}</b>
-          <span>{row.text}</span>
-        </p>
+          <div>
+            <span>{row.text}</span>
+            {row.levels.length ? (
+              <span className="scenario-levels">
+                {row.levels.map((level) => `${level.name} ${formatPoints(level.price)}（${formatPointGap(level.price, price)}）`).join("　")}
+              </span>
+            ) : null}
+          </div>
+        </div>
       ))}
-      <p className="hint">目前收盤 {formatPoints(view.close)}，落在{view.current ?? "尚未歸類"}。這不是投資建議。</p>
-    </div>
+      <p className="hint">不是投資建議。</p>
+    </section>
   );
 }
 

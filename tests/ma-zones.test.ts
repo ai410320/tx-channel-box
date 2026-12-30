@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { closedDailyBars, deductBlockNote, deductZone, downRegimeReleaseClose, maDeductNeedClose, maLegend, movingAverage, nextDeduct, projectedMa60 } from "../lib/maZones";
-import { dailyScenarioView } from "../lib/dailyScenario";
+import { dailyScenarioView, formatPointGap, pointsFromPrice } from "../lib/dailyScenario";
 import type { AnalysisResult } from "../lib/types";
 import { taipeiUnix } from "../lib/time";
 import type { Bar } from "../lib/types";
@@ -111,6 +111,9 @@ test("daily scenarios use recent pivots and mark the close that sits between the
   assert.equal(view?.railRelease, 39315);
   assert.equal(view?.current, "盤整");
   assert.equal(view?.rows.find((row) => row.key === "盤整")?.active, true);
+  assert.deepEqual(view?.rows.find((row) => row.key === "偏多")?.levels.map((level) => level.name), ["軌道解除", "波段高"]);
+  assert.equal(pointsFromPrice(40111, 39205), 906);
+  assert.equal(formatPointGap(37272, 39205), "-1,933 點");
 });
 
 test("moving average starts once the window is full", () => {

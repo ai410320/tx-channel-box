@@ -57,9 +57,23 @@ button { cursor: pointer; }
 .deduct-bar { padding: 8px 14px 0; display: grid; gap: 6px; }
 .deduct-bar .seg { width: fit-content; max-width: 100%; }
 .deduct-line { margin: 0; font-size: 12px; line-height: 1.45; color: #d5e0e8; }
+.action-row { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.9fr); border-bottom: 1px solid var(--line); }
+.action-row .action { border-bottom: 0; }
+.scenario-panel { padding: 12px 14px; background: #141c22; border-left: 1px solid var(--line); display: grid; gap: 8px; align-content: start; }
+.scenario-kicker { color: var(--amber); font-size: 12px; letter-spacing: 0.08em; }
+.scenario-state { font-size: 26px; font-weight: 750; line-height: 1.2; }
+.scenario-state.bull { color: #3dbe8c; }
+.scenario-state.range { color: var(--amber); }
+.scenario-state.bear { color: #e25b5b; }
 .scenario-box { display: grid; gap: 6px; margin-top: 4px; }
+.scenario-box.compact .scenario-state { font-size: 16px; }
 .scenario { margin: 0; display: grid; grid-template-columns: 42px 1fr; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; line-height: 1.4; color: #d5e0e8; }
-.scenario.on { border-color: #e0b15a; background: #2a2418; color: #f6e6c4; }
+.scenario span, .scenario-levels { display: block; }
+.scenario-levels { margin-top: 2px; color: var(--muted); }
+.scenario.on.bull { border-color: #3dbe8c; background: #163028; color: #c8f5df; }
+.scenario.on.range { border-color: #e0b15a; background: #2a2418; color: #f6e6c4; }
+.scenario.on.bear { border-color: #e25b5b; background: #3a1c1c; color: #ffd0d0; }
+.scenario.on .scenario-levels { color: inherit; }
 .scenario b { font-weight: 700; }
 .action-deduct-note { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: #f0d7a2; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 12px; padding: 8px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); }
@@ -173,6 +187,8 @@ button { cursor: pointer; }
 }
 
 @media (max-width: 900px) {
+  .action-row { grid-template-columns: 1fr; }
+  .scenario-panel { border-left: 0; border-top: 1px solid var(--line); }
   .layout { grid-template-columns: 1fr; }
   .chart-wrap { min-height: 56vh; height: 56vh; }
   .side { display: none; border-left: 0; border-top: 1px solid var(--line); max-height: none; }
